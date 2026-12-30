@@ -1,12 +1,12 @@
 <p align="center"><img src="Resources/AppIcon-1024.png" width="128" alt="Bud app icon"></p>
 <h1 align="center">Bud</h1>
 <p align="center"><b>It grows out of your Dock.</b><br>
-A drop of glass that buds off the macOS Dock while Claude Code or Codex is working,<br>and melts back in when they are done.</p>
+A drop of glass that buds off the macOS Dock while Claude Code is working,<br>and melts back in when it is done. It also tells you when Codex finishes a turn.</p>
 <p align="center"><b>English</b> · <a href="README.tr.md">Türkçe</a></p>
 
 ![Bud buds off the Dock, shows limits, asks for permission and melts back in](docs/images/bud.gif)
 
-When nothing is running there is nothing on your screen. When an agent starts, a drop pulls away from the edge of the Dock.
+When nothing is running there is nothing on your screen. When Claude Code starts working, a drop pulls away from the edge of the Dock.
 The liquid inside is how much of your 5-hour Claude limit is used.
 
 Native Swift (AppKit + SwiftUI), no dependencies, no accounts, no telemetry.
@@ -28,7 +28,7 @@ Right-click the drop, or use the menu bar icon, for everything else:
 - **Sessions.** All open Claude Code sessions, including ones started before Bud.
 - **Limits.** 5-hour, weekly and per-model usage with reset times, and alerts at 80, 90 and 100%.
 - **ntfy.** Subscribe to any number of [ntfy](https://ntfy.sh) topics on any servers; messages appear in the drop.
-- **Keep awake.** For 1, 4 or 8 hours, indefinitely, or only while an agent is working.
+- **Keep awake.** For 1, 4 or 8 hours, indefinitely, or only while Claude Code is working.
 
 ## Install
 
@@ -125,7 +125,7 @@ Hold **⌥** while opening the menu for a **Developer** submenu with every state
 
 ## Known gaps
 
-- Codex only reports finished turns, so its limit, waiting state and permission prompts are not shown.
+- Codex only reports finished turns, so the drop does not appear while Codex works, and its limit, waiting state and permission prompts are not shown.
 - Light mode and Dock sizes other than the default have not been checked closely.
 
 ## License

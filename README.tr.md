@@ -1,12 +1,12 @@
 <p align="center"><img src="Resources/AppIcon-1024.png" width="128" alt="Bud uygulama simgesi"></p>
 <h1 align="center">Bud</h1>
 <p align="center"><b>It grows out of your Dock.</b><br>
-Claude Code ya da Codex çalışırken macOS Dock'undan tomurcuklanan,<br>iş bitince Dock'a geri karışan bir cam damla.</p>
+Claude Code çalışırken macOS Dock'undan tomurcuklanan,<br>iş bitince Dock'a geri karışan bir cam damla. Codex bir turu bitirince de haber verir.</p>
 <p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
 
 ![Bud Dock'tan kopuyor, limitleri gösteriyor, izin istiyor ve geri karışıyor](docs/images/bud.gif)
 
-Çalışan bir şey yokken ekranında da bir şey yoktur. Bir agent başlayınca Dock'un kenarından bir damla kopar.
+Çalışan bir şey yokken ekranında da bir şey yoktur. Claude Code çalışmaya başlayınca Dock'un kenarından bir damla kopar.
 İçindeki sıvı, 5 saatlik Claude limitinin ne kadarını kullandığını gösterir.
 
 Swift ile yazıldı (AppKit + SwiftUI). Dış bağımlılığı, hesabı ve telemetrisi yok.
@@ -28,7 +28,7 @@ Gerisi için damlaya sağ tıkla ya da menü çubuğundaki simgeyi kullan:
 - **Oturumlar.** Bud'dan önce açılanlar dahil bütün Claude Code oturumları.
 - **Limitler.** 5 saatlik, haftalık ve modele özel kullanım, sıfırlanma saatleri; %80, %90 ve %100'de uyarı.
 - **ntfy.** İstediğin sunucudaki istediğin kadar [ntfy](https://ntfy.sh) konusuna abone ol; mesajlar damlada görünür.
-- **Uyanık tut.** 1, 4 ya da 8 saat, süresiz ya da yalnızca agent çalışırken.
+- **Uyanık tut.** 1, 4 ya da 8 saat, süresiz ya da yalnızca Claude Code çalışırken.
 
 ## Kurulum
 
@@ -125,7 +125,7 @@ Menüyü **⌥** basılıyken açarsan bütün durumları, ağır çekimi ve hiz
 
 ## Bilinen eksikler
 
-- Codex yalnızca biten turları bildirdiği için limiti, bekleme durumu ve izin soruları gösterilmiyor.
+- Codex yalnızca biten turları bildirdiği için o çalışırken damla çıkmıyor; limiti, bekleme durumu ve izin soruları gösterilmiyor.
 - Açık görünüm ve varsayılan dışındaki Dock boyutları ayrıntılı denenmedi.
 
 ## Lisans
