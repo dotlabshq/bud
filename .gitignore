@@ -1,0 +1,7 @@
+.build/
+build/
+yedek/
+.swiftpm/
+.claude/
+DerivedData/
+.DS_Store

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Damla referans</title>
+<style>
+body{margin:0;padding:32px;background:#f4f4f4;font:14px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;color:#191919}
+#bx{position:relative;width:680px;height:176px;border-radius:12px;overflow:hidden;background:#24474B;color:#fff;font-size:12px}
+#bx svg.s{position:absolute;inset:0;pointer-events:none}#hz{pointer-events:auto;cursor:pointer}
+.ly{position:absolute;top:110px;height:44px;left:0;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;opacity:0;visibility:hidden;pointer-events:none}
+.ly.on{opacity:1;visibility:visible;transition:opacity .2s ease .2s}
+.ly b{font-weight:500}.mono{font-family:ui-monospace,Menlo,monospace;margin-right:4px}
+.ly button{pointer-events:auto;width:28px;height:28px;padding:0;border:0;border-radius:14px;background:#24474B;color:#fff;display:grid;place-items:center;cursor:pointer}.ly button.y{background:#fff;color:#191919}
+.ic{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.c{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;width:680px}
+.c button{padding:6px 12px;border:1px solid #bbb;border-radius:8px;background:#fff;font:inherit;cursor:pointer}.c button[aria-pressed=true]{background:#dbe9fb;border-color:#378ADD}
+</style></head><body>
+<div id="bx">
+<div style="position:absolute;left:0;right:0;top:0;height:92px;background:#1F1F1F"></div>
+<svg class="s" width="680" height="176" aria-hidden="true"><defs>
+<filter id="goo" filterUnits="userSpaceOnUse" x="-40" y="80" width="740" height="110" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b"/><feColorMatrix in="b" values="0 0 0 0 .33 0 0 0 0 .5 0 0 0 0 .52 0 0 0 22 -10" result="g"/><feMorphology in="g" operator="erode" radius="1" result="e"/><feComposite in="g" in2="e" operator="out" result="o"/><feColorMatrix in="o" values="0 0 0 0 .75 0 0 0 0 .86 0 0 0 0 .87 0 0 0 .8 0" result="l"/><feMerge><feMergeNode in="g"/><feMergeNode in="l"/></feMerge></filter>
+<clipPath id="c0"><rect id="k0"/></clipPath><clipPath id="c1"><rect id="k1"/></clipPath></defs>
+<g filter="url(#goo)"><rect x="-60" y="102" width="350" height="60" rx="19"/><rect id="b0"/><rect id="b1"/><rect id="b2"/><rect id="b3"/><rect id="b4"/></g>
+<path id="f0" clip-path="url(#c0)" fill="#F0997B"/><path id="f1" clip-path="url(#c1)" fill="#85B7EB"/>
+<g><rect x="96" y="113" width="38" height="38" rx="9" fill="#E6F1FB"/><rect x="144" y="113" width="38" height="38" rx="9" fill="#F0997B"/><rect x="192" y="113" width="38" height="38" rx="9" fill="#85B7EB"/><rect x="240" y="113" width="38" height="38" rx="9" fill="#D1D1D1"/></g>
+<rect id="hz" y="102" height="60" fill="transparent"/></svg>
+<div class="ly" id="t0"><span>5 saat <b id="dv">%19</b></span><span>hafta <b>%50</b></span></div>
+<div class="ly" id="t1">5 saat <b>%42</b></div>
+<div class="ly" id="tq"><span class="mono">npm test</span><button class="y" id="qy" aria-label="İzin ver"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></button><button id="qn" aria-label="Reddet"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+<div class="ly" id="td"><svg class="ic" style="width:20px;height:20px" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></div>
+</div>
+<div class="c"><button data-s="idle">Boşta</button><button data-s="work">İş başladı</button><button data-s="open">Üzerine gelince</button><button data-s="ask">İzin istiyor</button><button data-s="done">Bitti</button><button id="cx">Codex de çalışsın</button><button id="al">+ Alt görev</button></div>
+<div class="c"><label for="dl">5 saat limiti</label><input id="dl" type="range" min="0" max="100" value="19"><span id="dn">%19</span>
+<span>Simülasyon hızı:</span><button data-h="60">60 Hz</button><button data-h="120">120 Hz</button><button data-h="12">Ağır çekim</button></div>
+<script>
+/* ENGINE-BEGIN : saf mantık. Swift portu bununla birebir aynı sayıları üretmeli. */
+const K={D:290,CY:132,left:30,gap:16,dropH:44,dropW:44,openW:178,askW:170,codexOpenW:104,idleX:-26,idleMain:40,idleSub:16,subW:18,subDX:22,subDX2:24,subDY:[-11,13,-2],maxX:374,stiff:.055,damp:.79,levelEase:.1,stretchK:.9,stretchMax:10,squash:.7,inset:7,waveA:1.6,waveK:.16,waveW:3.2,slosh:.5};
+function makeEngine(){
+ const e={st:'idle',cod:false,sub:0,lim:19,lim2:42,l:19,tick:0};
+ e.B=[0,1,2,3,4].map(i=>{const s=i>1?K.idleSub:K.idleMain;return{x:K.D+K.idleX,y:K.CY,w:s,h:s,vx:0,vy:0,vw:0,vh:0}});
+ e.goal=()=>{const g=e.B.map((b,i)=>{const s=i>1?K.idleSub:K.idleMain;return{x:K.D+K.idleX,y:K.CY,w:s,h:s}});if(e.st==='idle')return g;
+  const w=e.st==='open'?K.openW:e.st==='ask'?K.askW:K.dropW,L=K.D+K.left;g[0]={x:L+w/2,y:K.CY,w,h:K.dropH};let r=L+w;
+  if(e.cod){const v=e.st==='open'?K.codexOpenW:K.dropW;g[1]={x:r+K.gap+v/2,y:K.CY,w:v,h:K.dropH};r+=K.gap+v}
+  if(e.st!=='done')for(let i=0;i<e.sub;i++)g[2+i]={x:Math.min(K.D+K.maxX,r+K.subDX+(i>1?K.subDX2:0)),y:K.CY+K.subDY[i],w:K.subW,h:K.subW};
+  return g};
+ e.step=()=>{const g=e.goal();e.tick++;e.l+=(e.lim-e.l)*K.levelEase;e.B.forEach((b,i)=>{for(const k of['x','y','w','h']){b['v'+k]=(b['v'+k]+(g[i][k]-b[k])*K.stiff)*K.damp;b[k]+=b['v'+k]}})};
+ e.shape=b=>{const s=Math.min(K.stretchMax,Math.abs(b.vx)*K.stretchK);return{x:b.x,y:b.y,w:b.w+s,h:b.h-s*K.squash}};
+ return e}
+/* ENGINE-END */
+(function(){
+const $=i=>document.getElementById(i),E=makeEngine();let base='idle',hov=false,tm=[],hz=60,acc=0,last=0,t=0,frozen=false;
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function rect(e,b){const h=Math.max(4,b.h),w=Math.max(4,b.w);for(const[k,v]of Object.entries({x:b.x-w/2,y:b.y-h/2,width:w,height:h,rx:h/2}))e.setAttribute(k,v)}
+function render(){E.B.forEach((b,i)=>{const q=E.shape(b);rect($('b'+i),q);if(i>1)return;
+ const n=K.inset,H=q.h-n;rect($('k'+i),{x:q.x,y:q.y,w:q.w-n,h:H});
+ const top=q.y+H/2-H*(i?E.lim2:E.l)/100,m=E.st==='work'&&!still?K.waveA:0,L=q.x-q.w/2,R=q.x+q.w/2;let d=`M${L} 170`;
+ for(let j=0;j<=12;j++){const X=L+(R-L)*j/12;d+=`L${X} ${top+Math.sin(t*K.waveW+X*K.waveK)*m+b.vx*K.slosh*(X-q.x)/22}`}
+ const f=$('f'+i);f.setAttribute('d',d+`L${R} 170Z`);const out=b.x-b.w/2>K.D+2;f.style.opacity=out&&!(b.w>70||(E.st==='done'&&!i))?1:0});
+ [['t0',0],['t1',1],['tq',0],['td',0]].forEach(([k,i])=>{const b=E.B[i];$(k).style.width=b.w+'px';$(k).style.transform=`translateX(${b.x-b.w/2}px)`});
+ const hx=E.st==='idle'?K.D-8:K.D+10,b=E.B[0];$('hz').setAttribute('x',hx);$('hz').setAttribute('width',Math.max(26,b.x+b.w/2-hx+4))}
+function settle(){for(let i=0;i<400;i++)E.step();render()}
+function loop(n){if(frozen)return;const dt=Math.min(.1,(n-last)/1000||0);last=n;t+=dt;acc+=dt*hz;while(acc>=1){E.step();acc--}render();requestAnimationFrame(loop)}
+function go(s){E.st=s;$('t0').classList.toggle('on',s==='open');$('t1').classList.toggle('on',s==='open'&&E.cod);$('tq').classList.toggle('on',s==='ask');$('td').classList.toggle('on',s==='done');
+ document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===s));$('cx').setAttribute('aria-pressed',E.cod);if(still)settle()}
+function set(s){tm.forEach(clearTimeout);tm=[];if(s==='idle'||s==='done'){E.cod=false;E.sub=0}if(s!=='open')base=s;go(s);if(s==='done')tm.push(setTimeout(()=>set('idle'),1700))}
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>set(b.dataset.s));
+const speed=h=>{hz=h;document.querySelectorAll('[data-h]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.h===h))};document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>speed(+b.dataset.h));speed(60);
+$('cx').onclick=()=>{const c=!E.cod;if(E.st==='idle'||E.st==='done')set('work');E.cod=c;go(E.st)};
+$('al').onclick=()=>{if(E.st==='idle'||E.st==='done')set('work');E.sub=E.sub<3?E.sub+1:0;go(E.st)};
+$('dl').oninput=e=>{E.lim=+e.target.value;$('dn').textContent=$('dv').textContent='%'+E.lim;if(E.st==='idle')set('work');else if(still)settle()};
+const h=$('hz');h.addEventListener('pointerenter',()=>{if(E.st==='idle'||E.st==='work'){hov=true;go('open')}});h.addEventListener('pointerleave',()=>{if(hov){hov=false;if(E.st==='open')go(base)}});
+h.addEventListener('click',()=>{if(hov||E.st==='ask'||E.st==='done')return;go(E.st==='open'?(base==='ask'?'work':base):'open')});
+$('qy').onclick=()=>{set('work');tm.push(setTimeout(()=>set('done'),2600))};$('qn').onclick=()=>set('idle');
+window.damla={engine:E,seek(from,to,ticks,cod=false,sub=0){frozen=true;tm.forEach(clearTimeout);E.cod=cod;E.sub=sub;go(from);for(let i=0;i<600;i++)E.step();if(to==='idle'||to==='done'){E.cod=false;E.sub=0}go(to);for(let i=0;i<ticks;i++)E.step();t=0;render()}};
+go('idle');requestAnimationFrame(loop);
+})();
+</script></body></html>
