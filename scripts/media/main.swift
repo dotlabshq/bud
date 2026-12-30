@@ -1,4 +1,4 @@
-// Renders the README images with the app's own engine and drawing code. To run: scripts/render-media.sh
+// Renders the app icon and the README images with the app's own engine and drawing code. To run: scripts/render-media.sh
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
@@ -72,9 +72,13 @@ func rgb(_ h: Int) -> Color { Color(red: Double(h >> 16 & 255) / 255, green: Dou
 
 @MainActor func png(_ name: String, _ prepare: (Stage) -> Void) {
     let s = Stage(); s.run(0.1); prepare(s)
-    let url = URL(fileURLWithPath: out).appendingPathComponent(name + ".png")
-    let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
-    CGImageDestinationAddImage(dest, s.image(scale: 2), nil); CGImageDestinationFinalize(dest)
+    write(s.image(scale: 2), to: "\(out)/\(name).png")
+}
+
+func write(_ image: CGImage, to path: String) {
+    let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(dest, image, nil)
+    CGImageDestinationFinalize(dest)
 }
 
 @MainActor func gif() {
@@ -114,6 +118,7 @@ func rgb(_ h: Int) -> Color { Color(red: Double(h >> 16 & 255) / 255, green: Dou
 
 let out = CommandLine.arguments[1]
 MainActor.assumeIsolated {
+    write(appIcon(), to: CommandLine.arguments[2])
     png("working") { s in s.director.sessions = ["a", "b", "c", "d"].map { s.session($0, .working) }; s.run(3) }
     png("limits") { s in s.director.sessions = [s.session("a", .working)]; s.director.hovering = true; s.run(3) }
     png("waiting") { s in s.director.sessions = [s.session("a", .waiting, .claude, "Needs your answer")]; s.run(3) }
