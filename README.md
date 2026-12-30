@@ -36,7 +36,7 @@ Bud needs macOS 14 or later. It has only been tested on macOS 27 with Apple sili
 Building needs the macOS 26 SDK or later (Xcode 26, or its Command Line Tools).
 
 ```bash
-git clone https://github.com/hbasria/bud.git && cd bud
+git clone https://github.com/dotlabshq/bud.git && cd bud
 make install      # builds, copies to /Applications and opens it
 ```
 

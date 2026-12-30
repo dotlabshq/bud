@@ -36,7 +36,7 @@ macOS 14 ya da üstü gerekir. Yalnızca macOS 27 ve Apple Silicon'da denendi.
 Derlemek için macOS 26 ya da daha yeni SDK gerekir (Xcode 26 ya da onun Command Line Tools'u).
 
 ```bash
-git clone https://github.com/hbasria/bud.git && cd bud
+git clone https://github.com/dotlabshq/bud.git && cd bud
 make install      # derler, /Applications'a kopyalar ve açar
 ```
 
