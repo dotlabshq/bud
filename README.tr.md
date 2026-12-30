@@ -32,8 +32,19 @@ Gerisi için damlaya sağ tıkla ya da menü çubuğundaki simgeyi kullan:
 
 ## Kurulum
 
-macOS 14 ya da üstü gerekir. Yalnızca macOS 27 ve Apple Silicon'da denendi.
-Derlemek için macOS 26 ya da daha yeni SDK gerekir (Xcode 26 ya da onun Command Line Tools'u).
+Apple Silicon bir Mac ve macOS 14 ya da üstü gerekir. Yalnızca macOS 27'de denendi.
+
+### İndirme
+
+1. [Son sürümden](https://github.com/dotlabshq/bud/releases/latest) `Bud-<sürüm>.zip` dosyasını indir, aç ve **Bud**'u Uygulamalar'a taşı.
+2. Paket Apple Developer ID ile imzalı olmadığı için macOS ilk açılışta engeller. Bir kez açmayı dene, sonra
+   **Sistem Ayarları › Gizlilik ve Güvenlik**'te **Yine de Aç**'a bas.
+
+İmzasız bir uygulama çalıştırmak istemezsen kendin derle:
+
+### Kaynaktan derleme
+
+macOS 26 ya da daha yeni SDK gerekir (Xcode 26 ya da onun Command Line Tools'u).
 
 ```bash
 git clone https://github.com/dotlabshq/bud.git && cd bud

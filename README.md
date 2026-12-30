@@ -32,8 +32,19 @@ Right-click the drop, or use the menu bar icon, for everything else:
 
 ## Install
 
-Bud needs macOS 14 or later. It has only been tested on macOS 27 with Apple silicon.
-Building needs the macOS 26 SDK or later (Xcode 26, or its Command Line Tools).
+Bud needs a Mac with Apple silicon and macOS 14 or later. It has only been tested on macOS 27.
+
+### Download
+
+1. Get `Bud-<version>.zip` from the [latest release](https://github.com/dotlabshq/bud/releases/latest), unzip it and move **Bud** to Applications.
+2. The build is not signed with an Apple Developer ID, so macOS blocks it the first time. Try to open it once, then go to
+   **System Settings › Privacy & Security** and click **Open Anyway**.
+
+If you would rather not run an unsigned app, build it yourself:
+
+### Build from source
+
+This needs the macOS 26 SDK or later (Xcode 26, or its Command Line Tools).
 
 ```bash
 git clone https://github.com/dotlabshq/bud.git && cd bud
