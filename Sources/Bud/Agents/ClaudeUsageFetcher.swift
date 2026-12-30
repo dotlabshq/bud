@@ -1,11 +1,11 @@
 import Foundation
 
-/// Claude limitlerini `claude -p "/usage"` ile okur.
-/// Claude masaüstü uygulamasındaki oturumlar statusline çalıştırmadığı için asıl kaynak budur.
-/// /usage yerel bir komuttur: modele istek atmaz, kotadan yemez.
-/// `--setting-sources ""` hook'ları ve statusline'ı yüklemez, `--no-session-persistence` kayıt bırakmaz.
+/// Reads Claude limits with `claude -p "/usage"`.
+/// This is the main source, because sessions in the Claude desktop app do not run a statusline.
+/// /usage is a local command: it sends nothing to the model and uses no quota.
+/// `--setting-sources ""` skips hooks and the statusline, `--no-session-persistence` leaves no record.
 enum ClaudeUsageFetcher {
-    /// Örnek çıktı:
+    /// Sample output:
     ///   Current session: 31% used · resets Nov 17 at 5:19am (Europe/Istanbul)
     ///   Current week (all models): 96% used · resets Nov 18 at 4:59pm (Europe/Istanbul)
     ///   Current week (Fable): 78% used · resets Nov 18 at 4:59pm (Europe/Istanbul)
@@ -32,7 +32,7 @@ enum ClaudeUsageFetcher {
         return limits.isEmpty ? nil : limits
     }
 
-    /// "Nov 17 at 5:19am", "Nov 17 at 5am", "5:19am" → Date (yıl ve gün en yakın gelecek tarihe göre)
+    /// "Nov 17 at 5:19am", "Nov 17 at 5am", "5:19am" → Date (the nearest future year and day)
     static func parseReset(_ raw: String, timeZone: String?, now: Date) -> Date? {
         let tz = timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
         let f = DateFormatter()
@@ -49,7 +49,7 @@ enum ClaudeUsageFetcher {
             var c = cal.dateComponents([.month, .day, .hour, .minute], from: d)
             c.year = cal.component(.year, from: now)
             guard var date = cal.date(from: c) else { continue }
-            // Yıl dönümü: geçmişte kaldıysa gelecek yıla
+            // Turn of the year: if it is in the past, use next year
             if date < now.addingTimeInterval(-86400) { date = cal.date(byAdding: .year, value: 1, to: date) ?? date }
             return date
         }
@@ -64,7 +64,7 @@ enum ClaudeUsageFetcher {
         return nil
     }
 
-    /// GUI uygulamasının PATH'i kısıtlı; claude'u bilinen yerlerde, sonra giriş kabuğunda arar.
+    /// A GUI app has a limited PATH; look for claude in the usual places, then in the login shell.
     static func locateClaude() -> String? {
         let home = AppPaths.home.path
         let candidates = ["\(home)/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude",
@@ -80,20 +80,20 @@ enum ClaudeUsageFetcher {
         case notFound, failed, unparsable(String)
         var errorDescription: String? {
             switch self {
-            case .notFound: return "claude komutu bulunamadı"
-            case .failed: return "claude /usage çalıştırılamadı"
-            case .unparsable(let s): return "Beklenmeyen /usage çıktısı: \(s.prefix(120))"
+            case .notFound: return L("the claude command was not found", "claude komutu bulunamadı")
+            case .failed: return L("claude /usage could not run", "claude /usage çalıştırılamadı")
+            case .unparsable(let s): return L("Unexpected /usage output: \(s.prefix(120))", "Beklenmeyen /usage çıktısı: \(s.prefix(120))")
             }
         }
     }
 
-    /// Arka planda çalışır; sonuç ana iş parçacığında döner.
+    /// Runs in the background; the result arrives on the main thread.
     static func fetch(completion: @escaping @MainActor (Result<ClaudeLimits, FetchError>) -> Void) {
         DispatchQueue.global(qos: .utility).async {
             let result: Result<ClaudeLimits, FetchError>
             if let claude = cachedClaudePath ?? locateClaude() {
                 cachedClaudePath = claude
-                // Çalışma klasörü ~/.bud: kayıt izleyici bu klasördeki oturumları yok sayar
+                // Working directory ~/.bud: the session watcher ignores sessions in this folder
                 AppPaths.ensureSupportDir()
                 if let out = run(claude, ["-p", "/usage", "--no-session-persistence", "--setting-sources", ""],
                                  timeout: 45, cwd: AppPaths.supportDir) {
@@ -110,7 +110,7 @@ enum ClaudeUsageFetcher {
 
     nonisolated(unsafe) private static var cachedClaudePath: String?
 
-    /// Komutu çalıştırıp stdout + stderr döner; zaman aşımında süreci sonlandırır.
+    /// Runs the command and returns stdout + stderr; terminates it on timeout.
     static func run(_ path: String, _ args: [String], timeout: TimeInterval, cwd: URL? = nil) -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)

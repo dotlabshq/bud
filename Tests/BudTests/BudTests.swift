@@ -3,7 +3,7 @@ import Testing
 @testable import Bud
 import IOKit.pwr_mgt
 
-// swift-testing kullanıyoruz: Xcode olmadan, yalnızca Command Line Tools ile de `swift test` çalışır.
+// We use swift-testing: `swift test` works with the Command Line Tools alone, without Xcode.
 
 @Suite struct AgentEventParserTests {
     let meta = AgentEventParser.Meta(cwd: "/Users/me/projects/api", termProgram: "iTerm.app")
@@ -21,7 +21,7 @@ import IOKit.pwr_mgt
         let e = AgentEventParser.parse(source: .claude, body: Data(body.utf8), meta: meta)
         #expect(e?.kind == .waiting)
         #expect(e?.message == "Claude needs your permission to use Bash")
-        #expect(e?.project == "api") // cwd yoksa başlıktan gelen klasör
+        #expect(e?.project == "api") // without cwd, the folder from the header
     }
 
     @Test func unknownClaudeEventIgnored() {
@@ -52,7 +52,7 @@ import IOKit.pwr_mgt
         #expect(try HTTPRequest.parse(Data(raw.utf8)) == nil)
     }
 
-    /// Önceden negatif Content-Length aralık oluştururken uygulamayı çökertiyordu.
+    /// A negative Content-Length used to crash the app when building the range.
     @Test(arguments: ["-1", "abc", "99999999999", "9223372036854775807"])
     func rejectsInvalidContentLength(_ value: String) {
         let raw = "POST /event/claude HTTP/1.1\r\nContent-Length: \(value)\r\n\r\n"
@@ -62,7 +62,7 @@ import IOKit.pwr_mgt
 
 @Suite struct JSONValueTests {
     @Test func roundTripKeepsOrderAndFormat() throws {
-        // Claude Code'un yazdığı biçim: JSON.stringify(x, null, 2) + "\n"
+        // The format Claude Code writes: JSON.stringify(x, null, 2) + "\n"
         let text = """
         {
           "model": "opus",
@@ -74,7 +74,7 @@ import IOKit.pwr_mgt
           "big": 12345678901234567890,
           "list": [],
           "obj": {},
-          "s": "çğü \\"tırnak\\" \\\\ \\n 🧊",
+          "s": "çğü \\"quote\\" \\\\ \\n 🧊",
           "ok": true,
           "nothing": null
         }
@@ -122,7 +122,7 @@ import IOKit.pwr_mgt
         #expect(first.changed)
         #expect(first.settings["hooks"]?["Stop"]?.elements?.count == 2)
         #expect(first.settings["model"]?.stringValue == "opus")
-        // Kullanıcının anahtar sırası korunur, yeni olay sona eklenir
+        // The user's key order is kept, the new event goes to the end
         #expect(first.settings.members?.map(\.key) == ["model", "hooks", "zeta"])
         #expect(first.settings["hooks"]?.members?.map(\.key) == ["Stop", "Notification"])
 
@@ -131,7 +131,7 @@ import IOKit.pwr_mgt
 
         let removed = ClaudeSettingsMerger.removeHooks(from: second.settings, marker: marker)
         #expect(removed.changed)
-        #expect(removed.settings == user) // kurup kaldırınca dosya birebir eski haline döner
+        #expect(removed.settings == user) // adding and removing gives back exactly the same file
     }
 
     @Test func removeWithoutOurHooksIsUnchanged() throws {
@@ -144,7 +144,7 @@ import IOKit.pwr_mgt
     @Test func codexNotifyInsertedAtTopAndConflictDetected() {
         let base = "model = \"gpt-5\"\n\n[mcp_servers.x]\ncommand = \"y\"\n"
         guard case .updated(let text) = CodexConfigEditor.addNotify(to: base, hookPath: "/x/.bud/hook.sh", marker: marker) else {
-            Issue.record("eklenmeliydi"); return
+            Issue.record("should have been added"); return
         }
         #expect(text.hasPrefix("notify = [\"/x/.bud/hook.sh\", \"codex\"]"))
         #expect(CodexConfigEditor.addNotify(to: text, hookPath: "/x/.bud/hook.sh", marker: marker) == .unchanged)
@@ -162,11 +162,11 @@ import IOKit.pwr_mgt
     }
 
     @Test func parsesSessionFile() {
-        let json = #"{"pid":9615,"sessionId":"abc","cwd":"/x/Bud","status":"waiting","waitingFor":"input needed","name":"İnceleme","kind":"interactive"}"#
+        let json = #"{"pid":9615,"sessionId":"abc","cwd":"/x/Bud","status":"waiting","waitingFor":"input needed","name":"Review","kind":"interactive"}"#
         let s = ClaudeLiveSession.parse(Data(json.utf8))
         #expect(s?.pid == 9615)
         #expect(s?.state == .waiting)
-        #expect(s?.waitingMessage == "İnceleme · Yanıtını bekliyor")
+        #expect(s?.waitingMessage == "Review · Needs your answer")
         #expect(ClaudeLiveSession.parse(Data(#"{"pid":1}"#.utf8)) == nil)
     }
 
@@ -204,7 +204,7 @@ import IOKit.pwr_mgt
         var alerts: [AgentEventKind] = []
         store.onChange = { e, _ in if let e { alerts.append(e.kind) } }
         store.apply(event(.waiting, "Claude needs your permission"))   // hook
-        store.apply(event(.waiting, "Yanıtını bekliyor"))              // kayıt izleyici
+        store.apply(event(.waiting, "Needs your answer"))              // session watcher
         store.apply(event(.working))
         store.apply(event(.sessionEnd))
         store.apply(event(.sessionEnd))
@@ -224,7 +224,7 @@ import IOKit.pwr_mgt
         let l = try #require(ClaudeLimits.parse(statusline: Data(sample.utf8)))
         #expect(l.fiveHour?.usedPercent == 23.4)
         #expect(l.sevenDay?.resetsAt == Date(timeIntervalSince1970: 1795400000))
-        #expect(l.statusLine == "Opus 5.5 · 5s %23 · hafta %95")
+        #expect(l.statusLine == "Opus 5.5 · 5h 23% · week 95%")
     }
 
     @Test func missingRateLimitsIsEmpty() throws {
@@ -260,9 +260,9 @@ import IOKit.pwr_mgt
         req.httpBody = Data(#"{"model":{"display_name":"Opus"},"rate_limits":{"five_hour":{"used_percentage":10}}}"#.utf8)
         let (data, resp) = try await URLSession.shared.data(for: req)
         #expect((resp as? HTTPURLResponse)?.statusCode == 200)
-        #expect(String(decoding: data, as: UTF8.self) == "Opus · 5s %10")
+        #expect(String(decoding: data, as: UTF8.self) == "Opus · 5h 10%")
 
-        req.setValue("yanlış", forHTTPHeaderField: "X-Bud-Token")
+        req.setValue("wrong", forHTTPHeaderField: "X-Bud-Token")
         let (_, bad) = try await URLSession.shared.data(for: req)
         #expect((bad as? HTTPURLResponse)?.statusCode == 401)
     }
@@ -271,15 +271,15 @@ import IOKit.pwr_mgt
 @Suite struct MessageSummaryTests {
     @Test func stopHookLastMessageIsUsed() {
         let payload: [String: Any] = ["hook_event_name": "Stop", "session_id": "s1",
-                                      "last_assistant_message": "## Özet\n\n**Giriş** sayfasındaki `redirect` hatası düzeltildi. Testler geçiyor."]
+                                      "last_assistant_message": "## Summary\n\nFixed the `redirect` bug on the **login** page. Tests pass."]
         let body = try! JSONSerialization.data(withJSONObject: payload)
         let e = AgentEventParser.parse(source: .claude, body: body, meta: .init())
-        #expect(MessageSummary.short(e?.message) == "Giriş sayfasındaki redirect hatası düzeltildi.")
+        #expect(MessageSummary.short(e?.message) == "Fixed the redirect bug on the login page.")
     }
 
     @Test(arguments: [
-        ("Tamam.\nfile_name.swift güncellendi, 3 test eklendi.", "Tamam. file_name.swift güncellendi, 3 test eklendi."),
-        ("- [README](README.md) yenilendi\n- başka", "README yenilendi"),
+        ("Done.\nUpdated file_name.swift, added 3 tests.", "Done. Updated file_name.swift, added 3 tests."),
+        ("- [README](README.md) refreshed\n- other", "README refreshed"),
         ("```swift\nlet x = 1\n```\nKod eklendi.", "Kod eklendi."),
         ("   \n\n", nil),
     ] as [(String, String?)])
@@ -288,18 +288,18 @@ import IOKit.pwr_mgt
     }
 
     @Test func truncatesAtWordBoundary() throws {
-        let long = String(repeating: "kelime ", count: 40)
+        let long = String(repeating: "word ", count: 40)
         let s = try #require(MessageSummary.short(long, limit: 30))
         #expect(s.count <= 30)
-        #expect(s.hasSuffix("kelime…"))
+        #expect(s.hasSuffix("word…"))
     }
 
     @Test func formatsDuration() {
         #expect(MessageSummary.duration(5) == nil)
-        #expect(MessageSummary.duration(45) == "45 sn")
-        #expect(MessageSummary.duration(4 * 60 + 12) == "4 dk")
-        #expect(MessageSummary.duration(65 * 60) == "1 sa 5 dk")
-        #expect(MessageSummary.duration(120 * 60) == "2 sa")
+        #expect(MessageSummary.duration(45) == "45 s")
+        #expect(MessageSummary.duration(4 * 60 + 12) == "4 min")
+        #expect(MessageSummary.duration(65 * 60) == "1 h 5 min")
+        #expect(MessageSummary.duration(120 * 60) == "2 h")
     }
 }
 
@@ -313,11 +313,11 @@ import IOKit.pwr_mgt
         store.apply(event(.working))
         let started = try #require(store.sessions["claude:s1"]?.workingSince)
         store.apply(event(.waiting))
-        #expect(store.sessions["claude:s1"]?.workingSince == started)   // izin beklemek turu bitirmez
+        #expect(store.sessions["claude:s1"]?.workingSince == started)   // waiting for permission does not end the turn
         store.apply(event(.working))
         store.apply(event(.done))
         let d = try #require(store.sessions["claude:s1"]?.lastTurnDuration)
-        store.apply(event(.done))                                         // izleyiciden ikinci bildirim
+        store.apply(event(.done))                                         // second report, from the watcher
         #expect(store.sessions["claude:s1"]?.lastTurnDuration == d)
         #expect(store.sessions["claude:s1"]?.workingSince == nil)
     }
@@ -331,7 +331,7 @@ import IOKit.pwr_mgt
 
 @Suite struct ClaudeUsageFetcherTests {
     let ist = TimeZone(identifier: "Europe/Istanbul")!
-    var now: Date { // 17 Kasım 2026 02:10 İstanbul
+    var now: Date { // 17 November 2026 02:10 Istanbul
         var c = DateComponents(); c.year = 2026; c.month = 11; c.day = 17; c.hour = 2; c.minute = 10
         var cal = Calendar(identifier: .gregorian); cal.timeZone = ist
         return cal.date(from: c)!
@@ -381,7 +381,7 @@ import IOKit.pwr_mgt
 
 @MainActor @Suite struct KeepAwakeTests {
     final class FakePower {
-        var held: [IOPMAssertionID: Bool] = [:]   // id → ekran mı
+        var held: [IOPMAssertionID: Bool] = [:]   // id → is it the display
         var next: IOPMAssertionID = 1
         lazy var power = KeepAwake.Power(
             create: { _, display in let id = self.next; self.next += 1; self.held[id] = display; return id },
@@ -399,8 +399,8 @@ import IOKit.pwr_mgt
         let t0 = Date()
         ka.start(3600, now: t0)
         #expect(Array(fake.held.values) == [true])
-        #expect(ka.statusText(now: t0.addingTimeInterval(60)) == "59 dk kaldı")
-        #expect(ka.statusText(now: t0.addingTimeInterval(-3 * 3600 + 3600)) == "3 sa kaldı")
+        #expect(ka.statusText(now: t0.addingTimeInterval(60)) == "59 min left")
+        #expect(ka.statusText(now: t0.addingTimeInterval(-3 * 3600 + 3600)) == "3 h left")
         ka.checkExpiry(now: t0.addingTimeInterval(1800))
         #expect(ka.isActive)
         ka.checkExpiry(now: t0.addingTimeInterval(3601))
@@ -411,7 +411,7 @@ import IOKit.pwr_mgt
         let fake = FakePower(), ka = make(fake)
         ka.start(nil)
         ka.keepDisplayOn = false
-        #expect(Array(fake.held.values) == [false])   // eski bırakıldı, yalnızca sistem uykusu engelleniyor
+        #expect(Array(fake.held.values) == [false])   // the old one was released, only system sleep is prevented
         ka.stop()
         #expect(fake.held.isEmpty)
     }
@@ -419,10 +419,10 @@ import IOKit.pwr_mgt
     @Test func holdsOnlyWhileAgentsWorkWhenEnabled() {
         let fake = FakePower(), ka = make(fake)
         ka.agentsWorking = true
-        #expect(fake.held.isEmpty)                      // seçenek kapalı
+        #expect(fake.held.isEmpty)                      // the option is off
         ka.whileAgentsWork = true
         #expect(fake.held.count == 1)
-        #expect(ka.statusText() == "agent çalışıyor")
+        #expect(ka.statusText() == "agent working")
         ka.agentsWorking = false
         #expect(fake.held.isEmpty)
     }
@@ -441,5 +441,13 @@ import IOKit.pwr_mgt
     @Test func realAssertionCanBeTakenAndReleased() throws {
         let id = try #require(KeepAwake.Power.system.create("Bud test", false))
         KeepAwake.Power.system.release(id)
+    }
+}
+
+@Suite struct LanguageTests {
+    @Test func englishIsTheDefault() {
+        #expect(Language.current == .english)
+        #expect(L("Settings", "Ayarlar") == "Settings")
+        #expect(percentText(41.6) == "42%")
     }
 }

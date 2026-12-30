@@ -1,7 +1,7 @@
 import AppKit
 
-// Giriş noktası. Dock'ta simge göstermeyen bir menü çubuğu uygulaması olarak başlıyoruz.
-// main.swift ana iş parçacığında çalışır; assumeIsolated bunu derleyiciye söyler.
+// Entry point. We start as a menu bar app without a Dock icon.
+// main.swift runs on the main thread; assumeIsolated tells the compiler so.
 MainActor.assumeIsolated {
     let app = NSApplication.shared
     let delegate = AppDelegate()

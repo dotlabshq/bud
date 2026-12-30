@@ -1,15 +1,15 @@
 import Foundation
 
-/// Claude Code'un her açık oturum için tuttuğu `~/.claude/sessions/<pid>.json` kaydı.
-/// Hook kurmadan çalışır ve uygulama açıldığı anda zaten açık olan oturumları da görür.
+/// The `~/.claude/sessions/<pid>.json` record Claude Code keeps for every open session.
+/// Works without hooks and also sees sessions that were already open when the app started.
 struct ClaudeLiveSession: Equatable {
     var pid: Int32
     var sessionId: String
     var cwd: String?
     var status: String          // busy | idle | waiting
-    var waitingFor: String?     // ör. "input needed"
-    var name: String?           // oturumun başlığı
-    var entrypoint: String?     // ör. "claude-desktop"
+    var waitingFor: String?     // e.g. "input needed"
+    var name: String?           // session title
+    var entrypoint: String?     // e.g. "claude-desktop"
 
     var state: SessionState {
         switch status {
@@ -30,13 +30,13 @@ struct ClaudeLiveSession: Equatable {
                                  entrypoint: nonEmpty(j["entrypoint"]))
     }
 
-    /// Damlada ve bildirimde gösterilecek bekleme açıklaması.
+    /// What the session is waiting for, as shown in the drop and in notifications.
     var waitingMessage: String {
         let reason: String
         switch waitingFor?.lowercased() {
-        case nil: reason = "Seni bekliyor"
-        case "input needed": reason = "Yanıtını bekliyor"
-        case let w? where w.contains("permission"): reason = "İzin bekliyor"
+        case nil: reason = L("Waiting for you", "Seni bekliyor")
+        case "input needed": reason = L("Needs your answer", "Yanıtını bekliyor")
+        case let w? where w.contains("permission"): reason = L("Needs permission", "İzin bekliyor")
         case let w?: reason = w
         }
         guard let name else { return reason }
@@ -49,13 +49,13 @@ struct ClaudeLiveSession: Equatable {
     }
 }
 
-/// İki tarama arasındaki farktan olay üretir. Saf mantık; birim testi kolay.
+/// Produces events from the difference between two scans. Pure logic, easy to unit test.
 enum ClaudeSessionDiff {
     static func events(old: [String: ClaudeLiveSession], new: [String: ClaudeLiveSession]) -> [AgentEvent] {
         var out: [AgentEvent] = []
         for (id, s) in new.sorted(by: { $0.key < $1.key }) {
             guard let prev = old[id] else {
-                // İlk kez görülen oturum (uygulama açılışında zaten açık olanlar dahil)
+                // First time this session is seen (including ones already open at launch)
                 switch s.state {
                 case .working: out.append(s.event(.working))
                 case .waiting: out.append(s.event(.waiting, message: s.waitingMessage))
@@ -72,8 +72,8 @@ enum ClaudeSessionDiff {
             switch (prev.state, s.state) {
             case (_, .working): out.append(s.event(.working))
             case (_, .waiting): out.append(s.event(.waiting, message: s.waitingMessage))
-            case (.working, _): out.append(s.event(.done))                   // tur bitti
-            default: out.append(s.event(.idle))                              // bekleme iptal edildi
+            case (.working, _): out.append(s.event(.done))                   // turn finished
+            default: out.append(s.event(.idle))                              // the wait was cancelled
             }
         }
         for (id, s) in old where new[id] == nil {
@@ -83,7 +83,7 @@ enum ClaudeSessionDiff {
     }
 }
 
-/// `~/.claude/sessions` klasörünü kısa aralıklarla tarar. Dosyalar küçük ve az; tarama ucuz.
+/// Scans `~/.claude/sessions` at short intervals. The files are few and small, so scanning is cheap.
 @MainActor
 final class ClaudeSessionWatcher {
     private let dir: URL
@@ -111,7 +111,7 @@ final class ClaudeSessionWatcher {
         timer = t
     }
 
-    /// Durdurunca takip edilen oturumlar listeden düşer.
+    /// Stopping removes the tracked sessions from the list.
     func stop() {
         timer?.invalidate()
         timer = nil
@@ -132,15 +132,15 @@ final class ClaudeSessionWatcher {
         for f in files where f.pathExtension == "json" {
             guard let data = try? Data(contentsOf: f), let s = ClaudeLiveSession.parse(data),
                   isAlive(s.pid) else { continue }
-            // Bud'un kendi `claude -p /usage` çağrısı (çalışma klasörü ~/.bud)
+            // Bud's own `claude -p /usage` call (its working directory is ~/.bud)
             if let cwd = s.cwd, URL(fileURLWithPath: cwd).standardizedFileURL.path == AppPaths.supportDir.standardizedFileURL.path { continue }
-            // Aynı oturum için birden çok kayıt varsa (yeniden başlatma) sonuncusu kazanır
+            // If a session has several records (after a restart), the last one wins
             out[s.sessionId] = s
         }
         return out
     }
 
-    /// Süreç kapandıysa kaydı yok say (çökmüş oturumların dosyası kalabiliyor).
+    /// Ignore the record if the process is gone (crashed sessions can leave their file behind).
     nonisolated static func isAlive(_ pid: Int32) -> Bool {
         guard pid > 0 else { return false }
         return kill(pid, 0) == 0 || errno == EPERM

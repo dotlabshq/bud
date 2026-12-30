@@ -1,13 +1,13 @@
 import Foundation
 
-/// Claude Code ve Codex'e "olay olunca Bud'a haber ver" ayarını ekler / kaldırır.
-/// Her değişiklikten önce ilgili dosyanın yedeği ~/.bud/backups altına alınır.
+/// Adds and removes the "tell Bud when something happens" setting in Claude Code and Codex.
+/// The file is backed up to ~/.bud/backups before every change.
 enum HookInstaller {
-    /// Hook komutlarını tanımak için kullandığımız işaret.
+    /// How we recognize our own hook commands.
     static let marker = ".bud/hook.sh"
 
-    /// Claude Code'da dinlediğimiz olaylar.
-    /// İsterseniz "PreToolUse"/"PostToolUse" da ekleyebilirsiniz; çok sık tetiklenir ama "çalışıyor" durumunu canlı tutar.
+    /// Claude Code events we listen to.
+    /// You can add "PreToolUse"/"PostToolUse" too; they fire very often but keep the "working" state live.
     static let claudeEvents = ["SessionStart", "UserPromptSubmit", "Notification", "Stop", "StopFailure", "SessionEnd"]
 
     enum Result {
@@ -19,22 +19,22 @@ enum HookInstaller {
         var message: String {
             switch self {
             case .installed(let m): return m
-            case .alreadyInstalled: return "Zaten kurulu."
+            case .alreadyInstalled: return L("Already set up.", "Zaten kurulu.")
             case .skipped(let m): return m
-            case .failed(let m): return "Hata: \(m)"
+            case .failed(let m): return L("Error: \(m)", "Hata: \(m)")
             }
         }
     }
 
-    // MARK: - Hook betiği
+    // MARK: - Hook script
 
-    /// ~/.bud/hook.sh dosyasını yazar. Claude JSON'u stdin'den, Codex ise son argüman olarak verir.
+    /// Writes ~/.bud/hook.sh. Claude sends JSON on stdin, Codex passes it as the last argument.
     static func writeHookScript() throws {
         AppPaths.ensureSupportDir()
         let script = #"""
         #!/bin/bash
-        # Bud hook betiği. Claude Code ve Codex olaylarını yerel Bud uygulamasına iletir.
-        # Kullanım: hook.sh <claude|codex|custom> [json]
+        # Bud hook script. Forwards Claude Code and Codex events to the local Bud app.
+        # Usage: hook.sh <claude|codex|custom> [json]
         SRC="${1:-custom}"
         shift
         if [ -n "$1" ]; then
@@ -59,18 +59,18 @@ enum HookInstaller {
 
     static var hookPath: String { AppPaths.hookScript.path }
 
-    // MARK: - Statusline betiği (Claude limitleri)
+    // MARK: - Statusline script (Claude limits)
 
     static let statuslineMarker = ".bud/statusline.sh"
 
-    /// ~/.bud/statusline.sh: Claude Code'un statusline JSON'unu Bud'a iletir.
-    /// Kullanıcının önceki statusline komutu varsa onu aynı girdiyle çalıştırıp çıktısını aynen gösterir;
-    /// yoksa Bud'un döndürdüğü kısa satırı ("Opus · 5s %23 · hafta %95") gösterir.
+    /// ~/.bud/statusline.sh: forwards Claude Code's statusline JSON to Bud.
+    /// If the user already had a statusline command, runs it with the same input and shows its output unchanged;
+    /// otherwise shows the short line Bud returns ("Opus · 5h 23% · week 95%").
     static func writeStatuslineScript() throws {
         AppPaths.ensureSupportDir()
         let script = #"""
         #!/bin/bash
-        # Bud statusline betiği. Claude Code limitlerini yerel Bud uygulamasına iletir.
+        # Bud statusline script. Forwards Claude Code limits to the local Bud app.
         INPUT="$(cat)"
         DIR="$HOME/.bud"
         TOKEN="$(cat "$DIR/token" 2>/dev/null)"
@@ -103,7 +103,7 @@ enum HookInstaller {
             let current = file.root["statusLine"]
             if current?["command"]?.stringValue?.contains(statuslineMarker) == true { return .alreadyInstalled }
 
-            // Önceki ayarı sakla: kaldırınca geri yüklenir, komutu da sarmalanarak çalışmaya devam eder
+            // Keep the previous setting: it is restored on removal, and its command keeps working inside ours
             let fm = FileManager.default
             try? fm.removeItem(at: AppPaths.statuslineOriginalJSON)
             try? fm.removeItem(at: AppPaths.statuslineOriginalCommand)
@@ -122,8 +122,8 @@ enum HookInstaller {
             file.root["statusLine"] = mine
             AppPaths.backup(url)
             try writeJSONObject(file, to: url)
-            let note = current == nil ? "" : " Önceki statusline komutun aynen çalışmaya devam eder."
-            return .installed("Claude limitleri bağlandı. Açık oturumlarda bir sonraki yanıtla birlikte gelmeye başlar.\(note)")
+            let note = current == nil ? "" : L(" Your previous statusline command keeps working as before.", " Önceki statusline komutun aynen çalışmaya devam eder.")
+            return .installed(L("Claude limits are connected. Open sessions start sending them with their next response.\(note)", "Claude limitleri bağlandı. Açık oturumlarda bir sonraki yanıtla birlikte gelmeye başlar.\(note)"))
         } catch {
             return .failed(error.localizedDescription)
         }
@@ -134,7 +134,7 @@ enum HookInstaller {
             let url = AppPaths.claudeSettings
             var file = try readJSONObject(url)
             guard file.root["statusLine"]?["command"]?.stringValue?.contains(statuslineMarker) == true else {
-                return .skipped("Bud statusline ayarı bulunamadı.")
+                return .skipped(L("Bud's statusline setting was not found.", "Bud statusline ayarı bulunamadı."))
             }
             if let data = try? Data(contentsOf: AppPaths.statuslineOriginalJSON),
                let original = try? JSONValue.parse(data) {
@@ -146,7 +146,7 @@ enum HookInstaller {
             try writeJSONObject(file, to: url)
             try? FileManager.default.removeItem(at: AppPaths.statuslineOriginalJSON)
             try? FileManager.default.removeItem(at: AppPaths.statuslineOriginalCommand)
-            return .installed("Claude limit bağlantısı kaldırıldı; önceki statusline ayarın geri yüklendi.")
+            return .installed(L("Claude limits are disconnected and your previous statusline setting is restored.", "Claude limit bağlantısı kaldırıldı; önceki statusline ayarın geri yüklendi."))
         } catch {
             return .failed(error.localizedDescription)
         }
@@ -170,7 +170,7 @@ enum HookInstaller {
             AppPaths.backup(url)
             var out = file; out.root = merged.settings
             try writeJSONObject(out, to: url)
-            return .installed("Claude Code hook'ları eklendi. Yeni açılan Claude oturumlarında etkin olur.")
+            return .installed(L("Claude Code hooks were added. They take effect in new Claude sessions.", "Claude Code hook'ları eklendi. Yeni açılan Claude oturumlarında etkin olur."))
         } catch {
             return .failed(error.localizedDescription)
         }
@@ -179,33 +179,33 @@ enum HookInstaller {
     static func uninstallClaude() -> Result {
         do {
             let url = AppPaths.claudeSettings
-            guard FileManager.default.fileExists(atPath: url.path) else { return .skipped("settings.json yok.") }
+            guard FileManager.default.fileExists(atPath: url.path) else { return .skipped(L("There is no settings.json.", "settings.json yok.")) }
             let file = try readJSONObject(url)
             let cleaned = ClaudeSettingsMerger.removeHooks(from: file.root, marker: marker)
-            if !cleaned.changed { return .skipped("Kaldırılacak hook bulunamadı.") }
+            if !cleaned.changed { return .skipped(L("No hooks to remove.", "Kaldırılacak hook bulunamadı.")) }
             AppPaths.backup(url)
             var out = file; out.root = cleaned.settings
             try writeJSONObject(out, to: url)
-            return .installed("Claude Code hook'ları kaldırıldı.")
+            return .installed(L("Claude Code hooks were removed.", "Claude Code hook'ları kaldırıldı."))
         } catch {
             return .failed(error.localizedDescription)
         }
     }
 
-    /// Bağlantı zaten kuruluysa yeni sürümle gelen durum olaylarını ekler (izin yanıtını değil).
+    /// If already connected, adds status events introduced by a new version (never permission answering).
     static func refreshClaude() {
         if isClaudeInstalled() { _ = installClaude() }
     }
 
-    // MARK: - İzinleri damladan yanıtlama
+    // MARK: - Answering permissions from the drop
 
     static let permissionMarker = ".bud/permission.sh"
     private static let permissionTimeout = 60
 
-    /// Bud kapalıysa, yanıt gelmezse ya da bir hata olursa çıktı vermeden 0 ile biter: soru Claude'da kalır.
+    /// If Bud is closed, nobody answers or anything fails, exits 0 without output: the question stays in Claude.
     static let permissionScriptText = #"""
     #!/bin/bash
-    # Bud izin betiği. İzin isteğini Bud'a iletir, kullanıcının ✓ / ✕ yanıtını Claude Code'a döner.
+    # Bud permission script. Sends the permission request to Bud and returns the user's ✓ / ✕ to Claude Code.
     SOCK="$HOME/.bud/permission.sock"
     [ -S "$SOCK" ] && [ -O "$SOCK" ] || exit 0
     curl -s --fail --unix-socket "$SOCK" --connect-timeout 0.3 --max-time 55 \
@@ -234,7 +234,7 @@ enum HookInstaller {
             AppPaths.backup(url)
             file.root = merged.settings
             try writeJSONObject(file, to: url)
-            return .installed("İzin istekleri artık damlada da görünecek. ✓ onaylar, ✕ reddeder; yanıt vermezsen soru Claude'da kalır.")
+            return .installed(L("Permission requests now also appear in the drop. ✓ approves, ✕ denies; if you do not answer, the question stays in Claude.", "İzin istekleri artık damlada da görünecek. ✓ onaylar, ✕ reddeder; yanıt vermezsen soru Claude'da kalır."))
         } catch {
             return .failed(error.localizedDescription)
         }
@@ -245,11 +245,11 @@ enum HookInstaller {
             let url = AppPaths.claudeSettings
             var file = try readJSONObject(url)
             let cleaned = ClaudeSettingsMerger.removeHooks(from: file.root, marker: permissionMarker)
-            if !cleaned.changed { return .skipped("Kaldırılacak bir şey bulunamadı.") }
+            if !cleaned.changed { return .skipped(L("Nothing to remove.", "Kaldırılacak bir şey bulunamadı.")) }
             AppPaths.backup(url)
             file.root = cleaned.settings
             try writeJSONObject(file, to: url)
-            return .installed("İzinler yalnızca Claude'da sorulacak.")
+            return .installed(L("Permissions are only asked in Claude now.", "İzinler yalnızca Claude'da sorulacak."))
         } catch {
             return .failed(error.localizedDescription)
         }
@@ -271,12 +271,12 @@ enum HookInstaller {
             case .unchanged:
                 return .alreadyInstalled
             case .conflict:
-                return .skipped("config.toml içinde zaten başka bir `notify` ayarı var. Üzerine yazmadım; README'deki adımlarla birleştirebilirsiniz.")
+                return .skipped(L("config.toml already has another `notify` setting, so Bud left it alone. The README shows how to combine them.", "config.toml içinde zaten başka bir `notify` ayarı var. Üzerine yazmadım; README'deki adımlarla birleştirebilirsiniz."))
             case .updated(let text):
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 AppPaths.backup(url)
                 try text.write(to: url, atomically: true, encoding: .utf8)
-                return .installed("Codex notify ayarı eklendi. Yeni açılan Codex oturumlarında etkin olur.")
+                return .installed(L("The Codex notify setting was added. It takes effect in new Codex sessions.", "Codex notify ayarı eklendi. Yeni açılan Codex oturumlarında etkin olur."))
             }
         } catch {
             return .failed(error.localizedDescription)
@@ -286,20 +286,20 @@ enum HookInstaller {
     static func uninstallCodex() -> Result {
         do {
             let url = AppPaths.codexConfig
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return .skipped("config.toml yok.") }
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return .skipped(L("There is no config.toml.", "config.toml yok.")) }
             let cleaned = CodexConfigEditor.removeNotify(from: text, marker: marker)
-            if cleaned == text { return .skipped("Kaldırılacak ayar bulunamadı.") }
+            if cleaned == text { return .skipped(L("No setting to remove.", "Kaldırılacak ayar bulunamadı.")) }
             AppPaths.backup(url)
             try cleaned.write(to: url, atomically: true, encoding: .utf8)
-            return .installed("Codex notify ayarı kaldırıldı.")
+            return .installed(L("The Codex notify setting was removed.", "Codex notify ayarı kaldırıldı."))
         } catch {
             return .failed(error.localizedDescription)
         }
     }
 
-    // MARK: - JSON yardımcıları
+    // MARK: - JSON helpers
 
-    /// settings.json'u anahtar sırasını koruyarak okur. Dosya yoksa ya da boşsa boş nesne döner.
+    /// Reads settings.json keeping the key order. Returns an empty object if the file is missing or empty.
     struct JSONFile {
         var root: JSONValue
         var trailingNewline = true
@@ -313,12 +313,12 @@ enum HookInstaller {
         let (root, sep) = try JSONValue.parseWithStyle(data)
         guard root.members != nil else {
             throw NSError(domain: "Bud", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "\(url.lastPathComponent) beklenen JSON nesnesi değil."])
+                          userInfo: [NSLocalizedDescriptionKey: L("\(url.lastPathComponent) is not a JSON object.", "\(url.lastPathComponent) beklenen JSON nesnesi değil.")])
         }
         return JSONFile(root: root, trailingNewline: data.last == 0x0A, keySeparator: sep)
     }
 
-    /// 2 boşluk girintiyle yazar; dosyanın anahtar ayıracı ve sondaki satır sonu korunur.
+    /// Writes with 2-space indentation; keeps the file's key separator and trailing newline.
     static func writeJSONObject(_ file: JSONFile, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let text = file.root.serialized(keySeparator: file.keySeparator) + (file.trailingNewline ? "\n" : "")
@@ -326,8 +326,8 @@ enum HookInstaller {
     }
 }
 
-/// settings.json içindeki "hooks" bölümünü, kullanıcının mevcut hook'larına ve anahtar sırasına dokunmadan düzenler.
-/// Biçim: { "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "..." } ] } ] } }
+/// Edits the "hooks" section of settings.json without touching the user's own hooks or the key order.
+/// Format: { "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "..." } ] } ] } }
 enum ClaudeSettingsMerger {
     private static func isOurs(_ hook: JSONValue, marker: String) -> Bool {
         hook["command"]?.stringValue?.contains(marker) == true
@@ -380,8 +380,8 @@ enum ClaudeSettingsMerger {
     }
 }
 
-/// config.toml'a üst düzey `notify = [...]` satırı ekler.
-/// TOML'da üst düzey anahtarlar ilk [tablo] başlığından önce gelmeli; bu yüzden en başa ekliyoruz.
+/// Adds a top-level `notify = [...]` line to config.toml.
+/// In TOML, top-level keys must come before the first [table] header, so we add it at the very top.
 enum CodexConfigEditor {
     enum Outcome: Equatable {
         case updated(String)
@@ -391,7 +391,7 @@ enum CodexConfigEditor {
 
     static func addNotify(to text: String, hookPath: String, marker: String) -> Outcome {
         if text.contains(marker) { return .unchanged }
-        // Üst düzeyde (ilk tablo başlığından önce) başka bir notify var mı?
+        // Is there another notify at the top level (before the first table header)?
         for line in text.components(separatedBy: "\n") {
             let t = line.trimmingCharacters(in: .whitespaces)
             if t.hasPrefix("[") { break }

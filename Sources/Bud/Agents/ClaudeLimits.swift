@@ -1,8 +1,8 @@
 import Foundation
 
-/// Claude abonelik kullanım limitleri (5 saatlik ve haftalık pencere).
-/// Kaynak: Claude Code'un statusline betiğine verdiği JSON'daki `rate_limits` alanı.
-/// Bu alan yalnızca abonelikte ve oturum ilk API yanıtını aldıktan sonra gelir.
+/// Claude subscription usage limits (5-hour and weekly windows).
+/// Source: the `rate_limits` field in the JSON Claude Code gives the statusline script.
+/// Only present with a subscription, and after the session's first API response.
 struct LimitWindow: Equatable {
     var usedPercent: Double
     var resetsAt: Date?
@@ -12,7 +12,7 @@ struct ClaudeLimits: Equatable {
     var fiveHour: LimitWindow?
     var sevenDay: LimitWindow?
     var model: String?
-    /// Modele özel haftalık pencereler (ör. "Fable" %78); yalnızca menüde gösterilir.
+    /// Per-model weekly windows (e.g. "Fable" 78%); shown only in the menu.
     var models: [NamedWindow] = []
 
     struct NamedWindow: Equatable {
@@ -22,15 +22,15 @@ struct ClaudeLimits: Equatable {
 
     enum Window: String, CaseIterable {
         case fiveHour, sevenDay
-        var label: String { self == .fiveHour ? "5 saatlik limit" : "Haftalık limit" }
-        var shortLabel: String { self == .fiveHour ? "5s" : "hafta" }
+        var label: String { self == .fiveHour ? L("5-hour limit", "5 saatlik limit") : L("Weekly limit", "Haftalık limit") }
+        var shortLabel: String { self == .fiveHour ? L("5h", "5s") : L("week", "hafta") }
     }
 
     subscript(w: Window) -> LimitWindow? { w == .fiveHour ? fiveHour : sevenDay }
 
     var isEmpty: Bool { fiveHour == nil && sevenDay == nil }
 
-    /// Statusline JSON'unu okur. `rate_limits` yoksa limitler boş döner (model adı yine de alınır).
+    /// Reads statusline JSON. Without `rate_limits` the limits are empty (the model name is still read).
     static func parse(statusline data: Data) -> ClaudeLimits? {
         guard let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
         let model = (j["model"] as? [String: Any])?["display_name"] as? String
@@ -49,21 +49,21 @@ struct ClaudeLimits: Equatable {
         return LimitWindow(usedPercent: max(0, pct), resetsAt: reset)
     }
 
-    /// Statusline'da gösterilen kısa satır: "Opus 5.5 · 5s %23 · hafta %95"
+    /// Short line shown in the statusline: "Opus 5.5 · 5h 23% · week 95%"
     var statusLine: String {
         var parts: [String] = []
         if let model { parts.append(model) }
         for w in Window.allCases {
-            if let v = self[w] { parts.append("\(w.shortLabel) %\(Int(v.usedPercent.rounded()))") }
+            if let v = self[w] { parts.append("\(w.shortLabel) \(percentText(v.usedPercent))") }
         }
         return parts.joined(separator: " · ")
     }
 
-    /// "Çar 17:00" / "05:20" — 24 saatten yakınsa yalnızca saat.
+    /// "Wed 17:00" / "05:20": only the time when it is less than a day away.
     static func resetText(_ date: Date?, now: Date = Date()) -> String? {
         guard let date else { return nil }
         let f = DateFormatter()
-        f.locale = Locale(identifier: "tr_TR")
+        f.locale = Language.current.locale
         f.dateFormat = date.timeIntervalSince(now) < 20 * 3600 ? "HH:mm" : "EEE HH:mm"
         return f.string(from: date)
     }
@@ -77,8 +77,8 @@ extension ISO8601DateFormatter {
     }()
 }
 
-/// Bir pencere eşiklerden birini (80, 90, 100) yukarı doğru geçince bir kez uyarı üretir.
-/// Pencere sıfırlanınca (resetsAt değişince ya da yüzde düşünce) sayaç baştan başlar.
+/// Alerts once when a window rises past one of the thresholds (80, 90, 100).
+/// Starts over when the window resets (resetsAt changes or the percentage drops).
 struct LimitAlertTracker {
     static let thresholds: [Double] = [80, 90, 100]
 

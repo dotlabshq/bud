@@ -10,7 +10,7 @@ When nothing is running there is nothing on your screen. When an agent starts, a
 The liquid inside is how much of your 5-hour Claude limit is used.
 
 Native Swift (AppKit + SwiftUI), no dependencies, no accounts, no telemetry.
-The interface is currently in Turkish.
+The interface is in English and Turkish (**Settings › Language**).
 
 ## What it shows
 
@@ -41,17 +41,17 @@ make install      # builds, copies to /Applications and opens it
 ```
 
 On first launch Bud offers to add hooks to Claude Code and Codex. Your settings files are backed up to `~/.bud/backups/`
-and your existing hooks are kept. You can undo it from **Ayarlar › Bağlantılar** (Settings › Connections).
+and your existing hooks are kept. You can undo it from **Settings › Connections**.
 
 Bud needs no Accessibility or Screen Recording permission.
 
 ## Answering permission requests
 
-Turn on **Ayarlar › Bağlantılar › İzinleri damladan yanıtla** to answer Claude Code's permission prompts from the drop.
+Turn on **Settings › Connections › Answer permissions from the drop** to answer Claude Code's permission prompts from the drop.
 Claude keeps asking in its own window too; whichever you answer first counts.
 
 - The ✓ only appears when the **whole** command is visible in the drop. Commands that are too long, span several lines or
-  contain hidden characters, file edits and MCP calls get an **Aç** (Open) button that takes you to Claude instead.
+  contain hidden characters, file edits and MCP calls get an **Open** button that takes you to Claude instead.
 - Bud never approves anything by itself, never changes a command and never adds a permanent rule.
 - If Bud is closed, or you do not answer within 55 seconds, the question simply stays in Claude.
 - Requests travel over a Unix socket that only your user can open. Commands are never written to disk or logs.
@@ -102,15 +102,15 @@ scripts/render-media.sh    # regenerate the images above
 The look and motion are specified in [`design/`](design/SPEC.md). `design/reference/reference.html` runs in a browser, and the
 engine is tested tick by tick against `golden.json`, so please do not tune its constants.
 
-Hold **⌥** while opening the menu for a **Geliştirici** (Developer) submenu with every state, slow motion and alignment tools.
+Hold **⌥** while opening the menu for a **Developer** submenu with every state, slow motion and alignment tools.
 
 ## Troubleshooting
 
 - **No reaction:** `curl http://127.0.0.1:$(cat ~/.bud/port)/health` should print `ok`. If it does, start a new agent session.
 - **No limits:** the `claude` command must be installed and signed in with a subscription.
-- **The drop does not meet the Dock:** ⌥-open the menu and use **Hizayı göster** (Show alignment) and the items below it.
+- **The drop does not meet the Dock:** ⌥-open the menu and use **Developer › Show alignment** and the items below it.
 - **"Bud cannot be opened" on another Mac:** builds are ad-hoc signed. Allow it in System Settings › Privacy & Security, or build it there.
-- **Uninstall:** turn everything off in **Ayarlar › Bağlantılar**, quit Bud, delete the app and `~/.bud`.
+- **Uninstall:** turn everything off in **Settings › Connections**, quit Bud, delete the app and `~/.bud`.
 
 ## Known gaps
 

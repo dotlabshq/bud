@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Damla referans</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bud reference</title>
 <style>
 body{margin:0;padding:32px;background:#f4f4f4;font:14px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;color:#191919}
 #bx{position:relative;width:680px;height:176px;border-radius:12px;overflow:hidden;background:#24474B;color:#fff;font-size:12px}
@@ -21,16 +21,16 @@ body{margin:0;padding:32px;background:#f4f4f4;font:14px -apple-system,BlinkMacSy
 <path id="f0" clip-path="url(#c0)" fill="#F0997B"/><path id="f1" clip-path="url(#c1)" fill="#85B7EB"/>
 <g><rect x="96" y="113" width="38" height="38" rx="9" fill="#E6F1FB"/><rect x="144" y="113" width="38" height="38" rx="9" fill="#F0997B"/><rect x="192" y="113" width="38" height="38" rx="9" fill="#85B7EB"/><rect x="240" y="113" width="38" height="38" rx="9" fill="#D1D1D1"/></g>
 <rect id="hz" y="102" height="60" fill="transparent"/></svg>
-<div class="ly" id="t0"><span>5 saat <b id="dv">%19</b></span><span>hafta <b>%50</b></span></div>
-<div class="ly" id="t1">5 saat <b>%42</b></div>
-<div class="ly" id="tq"><span class="mono">npm test</span><button class="y" id="qy" aria-label="İzin ver"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></button><button id="qn" aria-label="Reddet"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+<div class="ly" id="t0"><span>5-hour <b id="dv">19%</b></span><span>week <b>50%</b></span></div>
+<div class="ly" id="t1">5-hour <b>42%</b></div>
+<div class="ly" id="tq"><span class="mono">npm test</span><button class="y" id="qy" aria-label="Allow"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></button><button id="qn" aria-label="Deny"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
 <div class="ly" id="td"><svg class="ic" style="width:20px;height:20px" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></div>
 </div>
-<div class="c"><button data-s="idle">Boşta</button><button data-s="work">İş başladı</button><button data-s="open">Üzerine gelince</button><button data-s="ask">İzin istiyor</button><button data-s="done">Bitti</button><button id="cx">Codex de çalışsın</button><button id="al">+ Alt görev</button></div>
-<div class="c"><label for="dl">5 saat limiti</label><input id="dl" type="range" min="0" max="100" value="19"><span id="dn">%19</span>
-<span>Simülasyon hızı:</span><button data-h="60">60 Hz</button><button data-h="120">120 Hz</button><button data-h="12">Ağır çekim</button></div>
+<div class="c"><button data-s="idle">Idle</button><button data-s="work">Working</button><button data-s="open">Hover</button><button data-s="ask">Permission</button><button data-s="done">Done</button><button id="cx">Codex too</button><button id="al">+ Droplet</button></div>
+<div class="c"><label for="dl">5-hour limit</label><input id="dl" type="range" min="0" max="100" value="19"><span id="dn">19%</span>
+<span>Simulation speed:</span><button data-h="60">60 Hz</button><button data-h="120">120 Hz</button><button data-h="12">Slow motion</button></div>
 <script>
-/* ENGINE-BEGIN : saf mantık. Swift portu bununla birebir aynı sayıları üretmeli. */
+/* ENGINE-BEGIN : pure logic. The Swift port must produce exactly the same numbers. */
 const K={D:290,CY:132,left:30,gap:16,dropH:44,dropW:44,openW:178,askW:170,codexOpenW:104,idleX:-26,idleMain:40,idleSub:16,subW:18,subDX:22,subDX2:24,subDY:[-11,13,-2],maxX:374,stiff:.055,damp:.79,levelEase:.1,stretchK:.9,stretchMax:10,squash:.7,inset:7,waveA:1.6,waveK:.16,waveW:3.2,slosh:.5};
 function makeEngine(){
  const e={st:'idle',cod:false,sub:0,lim:19,lim2:42,l:19,tick:0};
@@ -64,11 +64,11 @@ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>set(b.dataset.s))
 const speed=h=>{hz=h;document.querySelectorAll('[data-h]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.h===h))};document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>speed(+b.dataset.h));speed(60);
 $('cx').onclick=()=>{const c=!E.cod;if(E.st==='idle'||E.st==='done')set('work');E.cod=c;go(E.st)};
 $('al').onclick=()=>{if(E.st==='idle'||E.st==='done')set('work');E.sub=E.sub<3?E.sub+1:0;go(E.st)};
-$('dl').oninput=e=>{E.lim=+e.target.value;$('dn').textContent=$('dv').textContent='%'+E.lim;if(E.st==='idle')set('work');else if(still)settle()};
+$('dl').oninput=e=>{E.lim=+e.target.value;$('dn').textContent=$('dv').textContent=E.lim+'%';if(E.st==='idle')set('work');else if(still)settle()};
 const h=$('hz');h.addEventListener('pointerenter',()=>{if(E.st==='idle'||E.st==='work'){hov=true;go('open')}});h.addEventListener('pointerleave',()=>{if(hov){hov=false;if(E.st==='open')go(base)}});
 h.addEventListener('click',()=>{if(hov||E.st==='ask'||E.st==='done')return;go(E.st==='open'?(base==='ask'?'work':base):'open')});
 $('qy').onclick=()=>{set('work');tm.push(setTimeout(()=>set('done'),2600))};$('qn').onclick=()=>set('idle');
-window.damla={engine:E,seek(from,to,ticks,cod=false,sub=0){frozen=true;tm.forEach(clearTimeout);E.cod=cod;E.sub=sub;go(from);for(let i=0;i<600;i++)E.step();if(to==='idle'||to==='done'){E.cod=false;E.sub=0}go(to);for(let i=0;i<ticks;i++)E.step();t=0;render()}};
+window.bud={engine:E,seek(from,to,ticks,cod=false,sub=0){frozen=true;tm.forEach(clearTimeout);E.cod=cod;E.sub=sub;go(from);for(let i=0;i<600;i++)E.step();if(to==='idle'||to==='done'){E.cod=false;E.sub=0}go(to);for(let i=0;i<ticks;i++)E.step();t=0;render()}};
 go('idle');requestAnimationFrame(loop);
 })();
 </script></body></html>

@@ -1,23 +1,23 @@
 import Foundation
 
-/// Bir ntfy konusuna abonelik. Erişim anahtarı burada değil, Anahtar Zinciri'nde durur.
+/// A subscription to an ntfy topic. Its access token is kept in Keychain, not here.
 struct NtfySubscription: Codable, Equatable, Identifiable {
     var id: String = UUID().uuidString
     var server: String              // "https://ntfy.sh"
     var topic: String
-    var name: String?               // menüde ve damlada görünen ad
+    var name: String?               // name shown in the menu and the drop
     var muted = false
     var hasToken = false
-    /// Alınan son mesajın zamanı (unix sn). Yeniden bağlanınca kaçan mesajlar buradan istenir.
+    /// Time of the last message received (unix seconds). Missed messages are requested from here on reconnect.
     var lastTime: Int
-    /// Aynı saniyedeki mesajlar tekrar gelebildiği için son görülen kimlikler.
+    /// Recently seen ids, because messages from the same second may arrive again.
     var recentIds: [String] = []
 
     var displayName: String { name ?? topic }
 
     var streamURL: URL? { URL(string: "\(server)/\(topic)/json?since=\(lastTime)") }
 
-    /// Mesajı görüldü olarak işler; daha önce görülmüşse `false`.
+    /// Records the message as seen; `false` if it was seen before.
     mutating func markSeen(_ m: NtfyMessage) -> Bool {
         guard !recentIds.contains(m.id) else { return false }
         recentIds = Array((recentIds + [m.id]).suffix(50))
@@ -26,7 +26,7 @@ struct NtfySubscription: Codable, Equatable, Identifiable {
     }
 }
 
-/// Kullanıcının yazdığı sunucu ve konuyu doğrular.
+/// Validates the server and topic the user typed.
 enum NtfyAddress {
     static let defaultServer = "https://ntfy.sh"
 
@@ -34,14 +34,14 @@ enum NtfyAddress {
         case topic, server, insecure
         var errorDescription: String? {
             switch self {
-            case .topic: return "Konu adı en fazla 64 karakter olabilir; harf, rakam, - ve _ içerebilir."
-            case .server: return "Sunucu adresi anlaşılamadı. Örnek: https://ntfy.sh"
-            case .insecure: return "İnternetteki sunucular için https gerekli. http yalnızca yerel ağda kullanılabilir."
+            case .topic: return L("A topic name can have up to 64 characters: letters, digits, - and _.", "Konu adı en fazla 64 karakter olabilir; harf, rakam, - ve _ içerebilir.")
+            case .server: return L("The server address is not valid. Example: https://ntfy.sh", "Sunucu adresi anlaşılamadı. Örnek: https://ntfy.sh")
+            case .insecure: return L("Servers on the internet need https. http only works on your local network.", "İnternetteki sunucular için https gerekli. http yalnızca yerel ağda kullanılabilir.")
             }
         }
     }
 
-    /// Konu alanına tam adres de yapıştırılabilir: "https://ntfy.sh/konu", "ntfy.sh/konu", "ntfy://sunucu/konu".
+    /// A full address can be pasted into the topic field: "https://ntfy.sh/topic", "ntfy.sh/topic", "ntfy://server/topic".
     static func parse(server: String, topic: String) throws -> (server: String, topic: String) {
         var server = server.trimmingCharacters(in: .whitespacesAndNewlines)
         var topic = topic.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -64,7 +64,7 @@ enum NtfyAddress {
         return (server, topic)
     }
 
-    /// localhost, noktasız ad, .local ya da özel / Tailscale IPv4 aralığı.
+    /// localhost, a name without dots, .local, or a private / Tailscale IPv4 range.
     static func isLocal(host: String) -> Bool {
         let h = host.lowercased()
         let parts = h.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
@@ -81,11 +81,11 @@ struct NtfyMessage: Equatable {
     var time: Int
     var title: String?
     var message: String
-    var priority: Int               // 1 (en düşük) – 5 (en yüksek)
+    var priority: Int               // 1 (lowest) – 5 (highest)
     var tags: [String]
     var click: URL?
 
-    /// Emoji karşılığı olan ilk etiket.
+    /// The first tag that has an emoji.
     var emoji: String? { tags.lazy.compactMap { Self.emojis[$0] }.first }
 
     private static let emojis = [
@@ -95,13 +95,13 @@ struct NtfyMessage: Equatable {
     ]
 }
 
-/// Akıştaki bir satır.
+/// One line of the stream.
 enum NtfyEvent: Equatable {
     case open
     case message(NtfyMessage)
-    case other                      // keepalive vb.
+    case other                      // keepalive etc.
 
-    /// ntfy satırı değilse `nil`.
+    /// `nil` if it is not an ntfy line.
     static func parse(_ line: String) -> NtfyEvent? {
         guard let j = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
               let event = j["event"] as? String else { return nil }
@@ -111,7 +111,7 @@ enum NtfyEvent: Equatable {
             guard let id = j["id"] as? String, let time = (j["time"] as? NSNumber)?.intValue else { return .other }
             let title = (j["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             let priority = (j["priority"] as? NSNumber)?.intValue ?? 3
-            // Bağlantıyı herkes gönderebilir; yalnızca web adreslerini kabul et
+            // Anyone can send a link; accept web addresses only
             let click = (j["click"] as? String).flatMap(URL.init(string:))
                 .flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
             return .message(NtfyMessage(id: id, time: time, title: title, message: j["message"] as? String ?? "",

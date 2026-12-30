@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Bud
 
-/// Tasarımın verdiği tick tick beklenen değerler (design/reference/golden.json).
+/// Expected values tick by tick, provided by the design (design/reference/golden.json).
 @Suite struct DropEngineTests {
     struct Golden: Decodable {
         struct Setup: Decodable { var state: String, codex: Bool, subtasks: Int }
@@ -41,12 +41,12 @@ import Testing
 
     @Test func cornerDropRisesFromScreenEdgeAndGrowsLeft() {
         var e = DropEngine(layout: .corner)
-        #expect(e.drops[0].y - e.drops[0].h / 2 > K.cornerEdgeY)    // boşta ekranın altında, görünmez
+        #expect(e.drops[0].y - e.drops[0].h / 2 > K.cornerEdgeY)    // below the screen when idle, invisible
         e.state = .open
         e.settle()
         #expect(e.drops[0].x + e.drops[0].w / 2 == K.cornerRight)
         #expect(e.drops[0].y + e.drops[0].h / 2 == K.cornerEdgeY - K.cornerGap)
-        #expect(e.drops[0].y - e.drops[0].h / 2 > K.cornerEdgeY - K.dockH)   // Dock'un üst çizgisini aşmaz
+        #expect(e.drops[0].y - e.drops[0].h / 2 > K.cornerEdgeY - K.dockH)   // never above the Dock's top line
         #expect(e.isOut(0) && e.isSettled)
     }
 

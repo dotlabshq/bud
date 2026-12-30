@@ -2,14 +2,14 @@ import Foundation
 
 enum DropState: String {
     case idle, work, open, ask, done
-    /// Kısa yazılı bildirim (biten iş, limit uyarısı, ntfy). `ask` ile aynı biçim, düğmesiz.
+    /// A short text notice (finished work, limit alert, ntfy). Same shape as `ask`, without buttons.
     case note
 }
 
-/// Damlanın nereden koptuğu.
+/// Where the drop buds from.
 enum DropLayout {
-    case dock       // Dock'un sağ kenarından
-    case corner     // ekranın sağ altından, alt kenardan yukarı
+    case dock       // from the right edge of the Dock
+    case corner     // from the bottom right of the screen, upward
 }
 
 struct Drop: Equatable {
@@ -17,16 +17,16 @@ struct Drop: Equatable {
     var vx = 0.0, vy = 0.0, vw = 0.0, vh = 0.0
 }
 
-/// Referans HTML'deki ENGINE-BEGIN / ENGINE-END bloğunun birebir karşılığı. UI içermez.
-/// Damlalar: 0 Claude, 1 Codex, 2–4 alt damlacıklar.
+/// An exact port of the ENGINE-BEGIN / ENGINE-END block in the reference HTML. Contains no UI.
+/// Drops: 0 Claude, 1 Codex, 2–4 droplets.
 struct DropEngine {
     var state = DropState.idle
     var codex = false
     var subtasks = 0
-    /// 5 saatlik pencerenin kullanılan yüzdesi.
+    /// Used percentage of the 5-hour window.
     var limit = 0.0
     var level = 0.0
-    /// `open` / `ask` / `note` genişlikleri; içeriğe ve yere göre değişebilir.
+    /// Widths of `open` / `ask` / `note`; they vary with the content and the room.
     var openWidth = K.openW
     var codexOpenWidth = K.codexOpenW
     var textWidth = K.askW
@@ -39,7 +39,7 @@ struct DropEngine {
         drops = (0..<5).map { Self.hidden($0, layout) }
     }
 
-    /// Yerleşim değişince eski konumdan yeniye kaymasın, kaynağında yeniden başlasın.
+    /// When the layout changes, start again at the source instead of sliding from the old position.
     mutating func move(to layout: DropLayout) {
         guard layout != self.layout else { return }
         self.layout = layout
@@ -80,7 +80,7 @@ struct DropEngine {
                 g[2 + i] = Drop(x: min(K.D + K.maxX, r + K.subDX + (i > 1 ? K.subDX2 : 0)), y: K.CY + K.subDY[i], w: K.subW, h: K.subW)
             }
         case .corner:
-            // Aynı ölçüler, eksen dikey: alt kenardan yukarı çıkar, sola doğru genişler
+            // Same measurements on a vertical axis: rises from the bottom edge, grows to the left
             let y = K.cornerEdgeY - K.cornerGap - K.dropH / 2
             g[0] = Drop(x: K.cornerRight - w / 2, y: y, w: w, h: K.dropH)
             var l = K.cornerRight - w
@@ -95,7 +95,7 @@ struct DropEngine {
         return g
     }
 
-    /// Tek tick (1/60 s).
+    /// One tick (1/60 s).
     mutating func step() {
         let g = goals()
         level += (limit - level) * K.levelEase
@@ -114,7 +114,7 @@ struct DropEngine {
         value += v
     }
 
-    /// Hareketi Azalt: doğrudan hedefe.
+    /// Reduce Motion: straight to the goal.
     mutating func settle() {
         drops = goals()
         level = limit
@@ -126,7 +126,7 @@ struct DropEngine {
         }
     }
 
-    /// Çizimde kullanılan, hıza göre esnemiş biçim. Motor değerini değiştirmez.
+    /// The shape used for drawing, stretched by speed. Does not change the engine's values.
     func shape(_ i: Int) -> Drop {
         var b = drops[i]
         switch layout {
@@ -140,7 +140,7 @@ struct DropEngine {
         return b
     }
 
-    /// Damla kaynağından tamamen çıktı mı?
+    /// Has the drop fully left its source?
     func isOut(_ i: Int) -> Bool {
         let b = drops[i]
         switch layout {

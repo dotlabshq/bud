@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Erişim anahtarlarını saklar. Testlerde bellekte tutan bir sürümü verilir.
+/// Stores access tokens. Tests get a version that keeps them in memory.
 struct NtfyTokenStore: Sendable {
     var read: @Sendable (_ id: String) -> String?
     var save: @Sendable (_ id: String, _ token: String) throws -> Void
@@ -9,7 +9,7 @@ struct NtfyTokenStore: Sendable {
 
     struct SaveError: Error, LocalizedError {
         let code: OSStatus
-        var errorDescription: String? { "Erişim anahtarı Anahtar Zinciri'ne kaydedilemedi (\(code))." }
+        var errorDescription: String? { L("The access token could not be saved to Keychain (\(code)).", "Erişim anahtarı Anahtar Zinciri'ne kaydedilemedi (\(code)).") }
     }
 
     static let keychain: NtfyTokenStore = {

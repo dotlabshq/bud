@@ -1,12 +1,12 @@
 .PHONY: run app open install clean dist
 
-# Hızlı deneme: SwiftPM ile doğrudan çalıştır (macOS bildirimleri ve "oturum açınca başlat" bu modda kapalı)
+# Quick try: run directly with SwiftPM (macOS notifications and "Open at login" are off in this mode)
 run:
 	swift run Bud
 
-VERSION ?= 0.5.0
+VERSION ?= 0.6.0
 
-# build/Bud.app paketini üret
+# Build build/Bud.app
 app:
 	VERSION=$(VERSION) scripts/build-app.sh release
 
@@ -19,7 +19,7 @@ install: app
 	cp -R build/Bud.app /Applications/
 	open /Applications/Bud.app
 
-# Başka bir Mac'e götürmek için: build/Bud-<sürüm>.zip (Apple Silicon, macOS 14+)
+# To take it to another Mac: build/Bud-<version>.zip (Apple silicon, macOS 14+)
 dist:
 	VERSION=$(VERSION) scripts/build-app.sh release
 	cd build && rm -f Bud-$(VERSION).zip && ditto -c -k --keepParent Bud.app Bud-$(VERSION).zip

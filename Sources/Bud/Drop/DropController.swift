@@ -1,12 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// Motoru, Dock konumunu, fareyi ve pencereyi bir araya getirir. Damla durunca kare döngüsü de durur.
+/// Brings together the engine, the Dock's position, the pointer and the window. The frame loop stops when the drop rests.
 @MainActor
 final class DropController: NSObject {
-    /// Damlaya tıklandı; gösterilen oturum varsa kimliği.
+    /// The drop was clicked; carries the shown session's id, if any.
     var onClick: ((_ sessionId: String?) -> Void)?
-    /// İzin isteği damladan yanıtlandı. `nil`: Claude'da yanıtlanacak.
+    /// A permission request was answered from the drop. `nil`: it will be answered in Claude.
     var onAnswer: ((PermissionRequest, PermissionRequest.Decision?) -> Void)?
     var contextMenu: (() -> NSMenu?)? {
         get { clicks.contextMenu }
@@ -15,11 +15,11 @@ final class DropController: NSObject {
 
     private(set) var isVisible = false
     private(set) var placement: DropPlacement?
-    /// Geliştirici menüsündeki "ağır çekim" (12 tick/s).
+    /// "Slow motion" in the developer menu (12 ticks/s).
     var slowMotion = false
     var showGuides = false { didSet { model.showGuides = showGuides; if showGuides { panel.orderFrontRegardless() }; wake() } }
     var preferSolid = false { didSet { model.material = .resolve(preferSolid: preferSolid); wake() } }
-    /// Dock camının ölçülen çerçeveden farkı (pt).
+    /// Difference between the Dock's glass and the measured frame, in points.
     var insetRight = 0.0 { didSet { locate() } }
     var insetHeight = 0.0 { didSet { locate() } }
 
@@ -40,7 +40,7 @@ final class DropController: NSObject {
     private var labelShownAt = 0.0
     private var drawn: [Drop] = []
     private var shownRequest: UUID?
-    /// Gerçek saatle; kare döngüsü durunca `time` ilerlemez.
+    /// Wall clock; `time` does not advance once the frame loop stops.
     private var requestShownAt = 0.0
 
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -58,7 +58,7 @@ final class DropController: NSObject {
         model.material = .resolve(preferSolid: false)
     }
 
-    // MARK: - Girdiler
+    // MARK: - Inputs
 
     func setSessions(_ s: [AgentSession]) { update { $0.sessions = s } }
     func setLimits(fiveHour: Double?, week: Double?) { update { $0.fiveHour = fiveHour; $0.week = week } }
@@ -94,15 +94,15 @@ final class DropController: NSObject {
         panel.orderOut(nil)
     }
 
-    // MARK: - Durum
+    // MARK: - State
 
     private func update(_ change: (inout DropDirector) -> Void) {
         change(&director)
         refresh()
     }
 
-    /// Yönetmenin kararını motora aktarır.
-    private func refresh() {
+    /// Passes the director's decision to the engine.
+    func refresh() {
         noticeTimer?.invalidate(); noticeTimer = nil
         if let wait = director.expire(now: now) {
             let t = Timer(timeInterval: wait + 0.01, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
@@ -111,7 +111,7 @@ final class DropController: NSObject {
         }
         let d = director.display(now: now)
         engine.limit = director.fiveHour ?? 0
-        // Aynı metinli yeni bir istek de baştan belirir; art arda tıklama ikincisini onaylamasın
+        // A new request with the same text also appears from scratch, so a double click cannot approve the second one
         let newRequest = director.requests.first?.id != shownRequest
         guard d != display || engine.state != d.state || newRequest else { wake(); return }
         if newRequest || d.state != display.state || (d.label != display.label && d.state != .open) { labelShownAt = time }
@@ -129,26 +129,26 @@ final class DropController: NSObject {
     private func clicked(at p: CGPoint) {
         let id = display.sessionId
         if let r = director.requests.first {
-            // Düğme yeni belirmişken yapılan tıklama büyük ihtimalle başka bir şey içindi
+            // A click just as the button appears was most likely meant for something else
             guard let place = placement, now - requestShownAt > K.buttonGuard else { return }
             let m = place.reference(from: p), center = CGPoint(x: engine.drops[0].x, y: engine.drops[0].y)
             switch display.label.buttons(at: center).first(where: { $0.1.contains(m) })?.0 {
             case .allow: onAnswer?(r, .allow)
             case .deny: onAnswer?(r, .deny)
             case .open: onAnswer?(r, nil); onClick?(id)
-            case nil: onClick?(id)          // yazıya tıklama yalnızca oturumu öne getirir
+            case nil: onClick?(id)          // clicking the text only brings the session to the front
             }
             return
         }
-        let onlyDismiss = director.notice != nil && id == nil      // oturumsuz bildirim (ntfy, limit)
+        let onlyDismiss = director.notice != nil && id == nil      // a notice without a session (ntfy, limits)
         director.dismissNotice()
         refresh()
         if !onlyDismiss { onClick?(id) }
     }
 
-    // MARK: - Dock konumu
+    // MARK: - Dock position
 
-    /// Konum doğrudan uygulanır; yay kullanılmaz, yoksa damla Dock'tan geri kalır.
+    /// The position is applied directly, without the spring, or the drop would lag behind the Dock.
     private func locate() {
         guard isVisible else { return }
         locateTimer?.invalidate()
@@ -166,7 +166,7 @@ final class DropController: NSObject {
         }
         let old = placement
         placement = p
-        if p.layout != old?.layout { NSLog("Bud: damla %@", p.layout == .dock ? "Dock'un yanında" : "köşede") }
+        if p.layout != old?.layout { NSLog("Bud: drop %@", p.layout == .dock ? "next to the Dock" : "in the corner") }
         model.placement = p
         panel.setFrame(p.panelFrame, display: true)
         director.room = p.room
@@ -174,14 +174,14 @@ final class DropController: NSObject {
         refresh()
     }
 
-    // MARK: - Fare
+    // MARK: - Pointer
 
     private func trackPointer() {
         guard let p = placement else { return }
         let m = p.reference(from: NSEvent.mouseLocation)
         let hovering = hoverArea.contains(m)
         if hovering != director.hovering { update { $0.hovering = hovering } }
-        // Dock tıklamaları asla engellenmez: yalnızca görünür damlanın üstünde yakala
+        // Never block clicks on the Dock: only catch them over the visible drop
         let over = engine.state != .idle && engine.drops.prefix(2).enumerated().contains { i, d in
             engine.isOut(i) && CGRect(x: d.x - d.w / 2, y: d.y - d.h / 2, width: d.w, height: d.h).contains(m)
         }
@@ -195,7 +195,7 @@ final class DropController: NSObject {
             if engine.state == .idle {
                 return CGRect(x: K.D + K.hoverIdle.from, y: K.CY - K.dockH / 2, width: K.hoverIdle.to - K.hoverIdle.from, height: K.dockH)
             }
-            // Boştayken Dock'un kenarından açıldıysa imleç hâlâ oradayken kapanıp yeniden açılmasın
+            // If it opened from the Dock's edge while idle, do not close and reopen while the pointer is still there
             let from = K.D + (director.hovering ? K.hoverIdle.from : K.hoverFrom)
             return CGRect(x: from, y: K.CY - K.dockH / 2, width: max(26, b.x + b.w / 2 - from + K.hoverOver), height: K.dockH)
         case .corner:
@@ -205,7 +205,7 @@ final class DropController: NSObject {
         }
     }
 
-    // MARK: - Kare döngüsü
+    // MARK: - Frame loop
 
     private func wake() {
         guard isVisible, placement != nil else { return }
@@ -238,7 +238,7 @@ final class DropController: NSObject {
         let waving = !reduceMotion && engine.state == .work && !model.scene.liquids.isEmpty
         if engine.isSettled && !waving && model.scene.labelOpacity == (display.label == .none ? 0 : 1) {
             stopFrames()
-            if engine.state == .idle && !showGuides { panel.orderOut(nil) }   // ekranda hiçbir iz kalmasın
+            if engine.state == .idle && !showGuides { panel.orderOut(nil) }   // leave no trace on the screen
         }
     }
 
@@ -252,7 +252,7 @@ final class DropController: NSObject {
         s.time = time
         s.isError = display.isError
         s.wave = engine.state == .work && !reduceMotion ? K.waveA : 0
-        s.liquids = []       // Codex limiti bilinmediği için onun damlası boş çizilir
+        s.liquids = []       // The Codex limit is unknown, so its drop is drawn empty
         if display.claudeLiquid, director.fiveHour != nil, engine.isOut(0),
            engine.drops[0].w <= K.liquidHiddenAbove, engine.state != .done {
             s.liquids.append(.init(drop: shapes[0], speed: engine.drops[0].vx, level: engine.level, color: DropScene.claude))

@@ -1,52 +1,52 @@
 import Foundation
 
-/// Kısa süreli bir gösterim: ✓ (biten iş) ve / ya da yazı.
+/// Something shown briefly: a ✓ (finished work) and / or text.
 struct DropNotice: Equatable {
     var check = false
-    /// ✓ yerine ✕ ve kırmızı kenar.
+    /// ✕ instead of ✓, with a red edge.
     var isError = false
     var text: String?
     var seconds = 5.0
-    /// Tıklanana kadar kalır (acil ntfy mesajı).
+    /// Stays until clicked (an urgent ntfy message).
     var sticky = false
-    /// Tıklanınca terminali öne gelecek oturum.
+    /// The session whose app comes to the front on click.
     var sessionId: String?
 }
 
-/// Oturumlardan, bildirimlerden ve imleçten damlanın ne göstereceğine karar verir. Saf mantık; çizim ve zamanlayıcı içermez.
+/// Decides what the drop shows from sessions, notices and the pointer. Pure logic: no drawing, no timers.
 struct DropDirector {
     struct Display: Equatable {
         var state = DropState.idle
         var label = DropLabel.none
         var codex = false
         var subtasks = 0
-        /// Ana damlanın sıvısı Claude limitini mi gösteriyor?
+        /// Does the main drop's liquid show the Claude limit?
         var claudeLiquid = false
         var openWidth = K.openW
         var codexOpenWidth = K.codexOpenW
         var textWidth = K.askW
-        /// Tıklanınca öne getirilecek oturum.
+        /// The session to bring to the front on click.
         var sessionId: String?
         var isError = false
     }
 
-    /// Yanıt bekleyen izin istekleri, eskiden yeniye. Her şeyin önünde, tek tek gösterilir.
+    /// Unanswered permission requests, oldest first. Shown before everything else, one at a time.
     var requests: [PermissionRequest] = []
     var sessions: [AgentSession] = []
     var fiveHour: Double?
     var week: Double?
-    /// Yazılı bildirimler açık mı? Kapalıyken ✓ ve bekleme rengi yine görünür.
+    /// Are text notices on? When off, the ✓ and the waiting state still show.
     var showsText = true
-    /// Limitler sürekli açık dursun.
+    /// Keep the limits open all the time.
     var pinned = false
     var hovering = false
-    /// Referans biriminde Dock'un yanındaki yer.
+    /// Room next to the Dock, in reference units.
     var room = 400.0
 
     private(set) var notice: DropNotice?
     private var noticeStart = 0.0
 
-    /// Yeni bildirim eskisinin yerine geçer; acil olan tıklanana kadar yerini bırakmaz.
+    /// A new notice replaces the old one; an urgent one keeps its place until clicked.
     mutating func post(_ n: DropNotice, now: TimeInterval) {
         if notice?.sticky == true && !n.sticky { return }
         var n = n
@@ -58,7 +58,7 @@ struct DropDirector {
 
     mutating func dismissNotice() { notice = nil }
 
-    /// Süresi dolan bildirimi kaldırır. Bir sonraki değişikliğe kalan süreyi döner.
+    /// Removes an expired notice. Returns the time left until the next change.
     mutating func expire(now: TimeInterval) -> TimeInterval? {
         guard let n = notice else { return nil }
         let t = now - noticeStart
@@ -75,7 +75,7 @@ struct DropDirector {
         let working = sessions.filter { $0.state == .working }
         let codexWorking = working.contains { $0.source == .codex }
         let others = working.filter { $0.source != .codex }
-        // Codex tek başına çalışıyorsa Claude'un yerine geçer
+        // Codex takes Claude's place when it works alone
         d.codex = codexWorking && !others.isEmpty
         d.claudeLiquid = working.contains { $0.source == .claude } || (working.isEmpty && fiveHour != nil)
         let extra = max(0, (others.isEmpty ? working.count : others.count) - 1)
@@ -103,7 +103,7 @@ struct DropDirector {
             }
         }
 
-        // Bekleyenler eskiden yeniye, tek tek
+        // Waiting sessions, oldest first, one at a time
         let waiting = sessions.filter { $0.state == .waiting }.sorted { $0.updatedAt < $1.updatedAt }
         if let w = waiting.first {
             d.state = .ask
@@ -121,7 +121,7 @@ struct DropDirector {
         if hovering || pinned {
             d.state = .open
             d.label = .limits(five: fiveHour, week: week, extra: max(0, extra - d.subtasks))
-            // Yer daraldıkça: önce Codex küçük kalır, sonra yalnızca 5 saat yazılır
+            // As room shrinks: first Codex stays small, then only the 5-hour value is written
             if d.codex && room < K.left + K.openW + K.gap + K.codexOpenW { d.codexOpenWidth = K.dropW }
             if room < K.left + K.openW + (d.codex ? K.gap + d.codexOpenWidth : 0) { d.label = .fiveHour(fiveHour) }
             d.openWidth = min(max(d.label.width + 2 * K.textPadding, d.label == .fiveHour(fiveHour) ? 0 : K.openW), max(K.dropW, room - K.left))
@@ -131,10 +131,10 @@ struct DropDirector {
         return d
     }
 
-    /// Komutun tamamı sığmıyorsa ✓ gösterilmez: kullanıcı görmediği bir komutu onaylamamalı.
+    /// No ✓ unless the whole command fits: nobody should approve a command they cannot see.
     private func fit(_ r: PermissionRequest, into d: inout Display) {
         let widest = max(K.dropW, min(K.maxRequestW, room - K.left) - (d.codex ? K.gap + K.dropW : 0))
-        // Birden çok oturum açıksa hangisinin sorduğu da görünsün
+        // With several sessions open, also show which one is asking
         let text = sessions.count > 1 ? "\(r.project): \(r.text)" : r.text
         let whole = DropLabel.request(text, decidable: true)
         if r.isReviewable && whole.width + 2 * K.requestPadding <= widest {

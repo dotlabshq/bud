@@ -1,7 +1,7 @@
 import Foundation
 
-/// Uygulamanın diskte kullandığı yollar ve küçük ayar dosyaları.
-/// Hook betiği, token ve port dosyası ~/.bud altında durur.
+/// Paths the app uses on disk and its small settings files.
+/// The hook script, token and port file live under ~/.bud.
 enum AppPaths {
     static let home = FileManager.default.homeDirectoryForCurrentUser
 
@@ -14,7 +14,7 @@ enum AppPaths {
     static var backupsDir: URL { supportDir.appendingPathComponent("backups", isDirectory: true) }
 
     static var statuslineScript: URL { supportDir.appendingPathComponent("statusline.sh") }
-    /// Kullanıcının bizden önceki statusLine ayarı (geri yüklemek için) ve onun komutu (sarmalamak için).
+    /// The user's statusLine setting from before us (to restore) and its command (to wrap).
     static var statuslineOriginalJSON: URL { supportDir.appendingPathComponent("statusline.orig.json") }
     static var statuslineOriginalCommand: URL { supportDir.appendingPathComponent("statusline.orig") }
 
@@ -28,7 +28,7 @@ enum AppPaths {
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: supportDir.path)
     }
 
-    /// Yerel dinleyiciye gelen isteklerin bizim hook'umuzdan geldiğini doğrulamak için gizli anahtar.
+    /// A secret key to check that requests to the local listener come from our own hook.
     static func loadOrCreateToken() -> String {
         ensureSupportDir()
         if let existing = try? String(contentsOf: tokenFile, encoding: .utf8)
@@ -46,7 +46,7 @@ enum AppPaths {
         try? String(port).write(to: portFile, atomically: true, encoding: .utf8)
     }
 
-    /// Bir dosyayı değiştirmeden önce zaman damgalı yedeğini alır.
+    /// Makes a timestamped backup of a file before changing it.
     @discardableResult
     static func backup(_ url: URL) -> URL? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }

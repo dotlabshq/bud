@@ -5,7 +5,7 @@ enum SessionState: String, Codable {
 }
 
 struct AgentSession: Codable, Identifiable {
-    let id: String              // "kaynak:oturum"
+    let id: String              // "source:session"
     let source: AgentSource
     var project: String
     var cwd: String?
@@ -13,23 +13,23 @@ struct AgentSession: Codable, Identifiable {
     var message: String?
     var updatedAt: Date
     var termProgram: String?
-    /// Tur başladığında (çalışmaya geçince) ayarlanır; bekleme araya girse de korunur.
+    /// Set when a turn starts (goes to working); kept even if a wait comes in between.
     var workingSince: Date?
-    /// Son biten turun süresi (sn).
+    /// Length of the last finished turn, in seconds.
     var lastTurnDuration: TimeInterval?
 }
 
-/// Tüm agent oturumlarını takip eder ve değişince haber verir.
+/// Tracks all agent sessions and reports changes.
 @MainActor
 final class SessionStore {
     private(set) var sessions: [String: AgentSession] = [:]
 
-    /// (gelen olay, güncel oturum listesi)
+    /// (incoming event, current session list)
     var onChange: ((AgentEvent?, [AgentSession]) -> Void)?
 
     private var sweepTimer: Timer?
 
-    /// Aynı oturumdan aynı durumun tekrar sayılacağı süre (sn).
+    /// How long the same state from the same session counts as a repeat, in seconds.
     static let duplicateWindow: TimeInterval = 15
 
     init() {
@@ -49,14 +49,14 @@ final class SessionStore {
         let key = "\(e.source.rawValue):\(e.sessionId)"
 
         if e.kind == .sessionEnd {
-            // Hook ve kayıt izleyici aynı kapanışı iki kez bildirebilir
+            // The hook and the session watcher may both report the same close
             let existed = sessions.removeValue(forKey: key) != nil
             onChange?(existed ? e : nil, sorted)
             return
         }
 
         let previous = sessions[key]
-        // Tur hatayla bitince kayıt izleyici de "bitti" der; hatayı ✓ ile ezme
+        // When a turn ends with an error the watcher also says "done"; do not cover the error with a ✓
         if let previous, e.source == .claude, e.kind == .done, previous.state == .error,
            Date().timeIntervalSince(previous.updatedAt) < Self.duplicateWindow { return }
         var s = previous ?? AgentSession(id: key, source: e.source, project: e.project, cwd: e.cwd,
@@ -70,13 +70,13 @@ final class SessionStore {
         case .working:
             if s.workingSince == nil { s.workingSince = Date() }
         case .waiting:
-            break // izin / yanıt beklemek turu bitirmez
+            break // waiting for permission or an answer does not end the turn
         case .done, .error:
             if let since = s.workingSince {
                 s.lastTurnDuration = Date().timeIntervalSince(since)
             } else if previous?.state != (e.kind == .done ? .done : .error) {
-                s.lastTurnDuration = nil // turun başını görmedik (ör. uygulama tur ortasında açıldı)
-            } // aksi halde aynı bitişin ikinci bildirimi: süreyi koru
+                s.lastTurnDuration = nil // we did not see the turn start (e.g. the app was opened mid-turn)
+            } // otherwise it is a second report of the same finish: keep the duration
             s.workingSince = nil
         default:
             s.workingSince = nil
@@ -92,8 +92,8 @@ final class SessionStore {
         case .sessionEnd: break
         }
         sessions[key] = s
-        // Claude oturumu hem hook'tan hem ~/.claude/sessions kaydından bildirilebilir.
-        // Aynı durum birkaç saniye içinde ikinci kez gelirse sesi ve yazıyı tekrarlama.
+        // A Claude session can be reported both by the hook and by its ~/.claude/sessions record.
+        // If the same state arrives again within seconds, do not repeat the sound and text.
         if let previous, e.source == .claude, previous.state == s.state,
            s.updatedAt.timeIntervalSince(previous.updatedAt) < Self.duplicateWindow {
             if s.message == nil { s.message = previous.message; sessions[key] = s }
@@ -103,7 +103,7 @@ final class SessionStore {
         onChange?(e, sorted)
     }
 
-    /// Belirli bir oturumu "görüldü" yapar (bekleyen oturum bekler durumda kalır).
+    /// Marks one session as seen (a waiting session stays waiting).
     func acknowledge(_ id: String) -> AgentSession? {
         guard let s = sessions[id] else { return nil }
         if s.state == .done || s.state == .error {
@@ -114,11 +114,11 @@ final class SessionStore {
         return s
     }
 
-    /// Kullanıcı damlaya tıklayınca en acil oturumu döndürür ve "görüldü" yapar.
+    /// When the user clicks the drop, returns the most urgent session and marks it as seen.
     func acknowledgeMostUrgent() -> AgentSession? {
         guard let top = sorted.first(where: { $0.state == .waiting || $0.state == .done || $0.state == .error })
         else { return nil }
-        if top.state != .waiting { // bekleyen oturum, agent tekrar çalışana kadar bekler durumda kalır
+        if top.state != .waiting { // a waiting session stays waiting until its agent works again
             sessions[top.id]?.state = .idle
             sessions[top.id]?.message = nil
             onChange?(nil, sorted)
@@ -126,7 +126,7 @@ final class SessionStore {
         return top
     }
 
-    /// Uzun süredir ses gelmeyen oturumları sadeleştirir.
+    /// Tidies up sessions that have been silent for a long time.
     private func sweep() {
         let now = Date()
         var changed = false
@@ -152,11 +152,11 @@ extension SessionState {
 
     var label: String {
         switch self {
-        case .waiting: return "seni bekliyor"
-        case .error: return "hata verdi"
-        case .done: return "bitti"
-        case .working: return "çalışıyor"
-        case .idle: return "boşta"
+        case .waiting: return L("waiting for you", "seni bekliyor")
+        case .error: return L("failed", "hata verdi")
+        case .done: return L("done", "bitti")
+        case .working: return L("working", "çalışıyor")
+        case .idle: return L("idle", "boşta")
         }
     }
 }

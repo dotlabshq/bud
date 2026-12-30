@@ -1,7 +1,7 @@
 import AppKit
 
-/// Damlaya tıklanınca, agent'ın çalıştığı terminal ya da editör uygulamasını öne getirir.
-/// TERM_PROGRAM değişkeni hook betiğinden gelir.
+/// When the drop is clicked, brings the terminal or editor the agent runs in to the front.
+/// The TERM_PROGRAM variable comes from the hook script.
 enum TerminalFocuser {
     static let bundleIds: [String: [String]] = [
         "iTerm.app": ["com.googlecode.iterm2"],
@@ -13,7 +13,7 @@ enum TerminalFocuser {
         "Hyper": ["co.zeit.hyper"],
         "zed": ["dev.zed.Zed"],
         "claude-desktop": ["com.anthropic.claudefordesktop"],
-        "tmux": [], // tmux altında gerçek terminali bilemiyoruz; aşağıdaki yedeğe düşer
+        "tmux": [], // under tmux we cannot tell the real terminal; falls through to the list below
     ]
 
     static let fallbackIds = ["com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable",

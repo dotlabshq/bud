@@ -1,9 +1,9 @@
 import AppKit
 import UserNotifications
 
-/// Ses ve macOS bildirimleri.
-/// Not: UNUserNotificationCenter yalnızca .app paketi olarak çalışırken kullanılabilir;
-/// `swift run` ile çalışırken bildirimler atlanır, ses yine çalar.
+/// Sounds and macOS notifications.
+/// Note: UNUserNotificationCenter only works when running as an .app bundle;
+/// under `swift run` notifications are skipped, sounds still play.
 @MainActor
 enum Notifier {
     static var canUseSystemNotifications: Bool {
@@ -36,7 +36,7 @@ enum Notifier {
     }
 }
 
-/// Basit kullanıcı ayarları.
+/// Simple user settings.
 enum Settings {
     private static let d = UserDefaults.standard
 

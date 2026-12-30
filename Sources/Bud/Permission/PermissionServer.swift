@@ -1,16 +1,16 @@
 import Foundation
 import Network
 
-/// İzin isteklerini yalnızca bu kullanıcının erişebildiği bir Unix soketinden alır (`~/.bud/permission.sock`).
-/// Ağ portu kullanılmaz: Bud kapalıyken portu başka bir programın alıp istekleri onaylaması mümkün olurdu.
-/// Yanıt verilmezse hook çıktısız biter ve soru Claude'da kalır.
+/// Receives permission requests over a Unix socket only this user can open (`~/.bud/permission.sock`).
+/// No network port: while Bud is closed another program could take the port and approve requests.
+/// Without an answer the hook ends silently and the question stays in Claude.
 final class PermissionServer: @unchecked Sendable {
     private let path: String
     private let queue = DispatchQueue(label: "bud.permission")
     private var listener: NWListener?
     private var open: [UUID: NWConnection] = [:]
     private let onRequest: @MainActor (PermissionRequest) -> Void
-    /// Hook kapandı: Claude'da yanıtlandı ya da süre doldu.
+    /// The hook closed: it was answered in Claude or timed out.
     private let onCancel: @MainActor (UUID) -> Void
 
     init(path: String = AppPaths.permissionSocket.path, onRequest: @escaping @MainActor (PermissionRequest) -> Void,
@@ -24,11 +24,11 @@ final class PermissionServer: @unchecked Sendable {
         unlink(path)
         let p = NWParameters.tcp
         p.requiredLocalEndpoint = .unix(path: path)
-        guard let l = try? NWListener(using: p) else { NSLog("Bud: izin soketi açılamadı"); return }
+        guard let l = try? NWListener(using: p) else { NSLog("Bud: could not open the permission socket"); return }
         l.stateUpdateHandler = { [path] state in
             switch state {
             case .ready: chmod(path, 0o600)
-            case .failed(let e): NSLog("Bud: izin soketi hatası \(e)")
+            case .failed(let e): NSLog("Bud: permission socket error \(e)")
             default: break
             }
         }
@@ -46,7 +46,7 @@ final class PermissionServer: @unchecked Sendable {
         unlink(path)
     }
 
-    /// `nil`: karar verme, soru Claude'da kalsın.
+    /// `nil`: do not decide, leave the question in Claude.
     func answer(_ id: UUID, _ decision: PermissionRequest.Decision?) {
         queue.async {
             guard let c = self.open.removeValue(forKey: id) else { return }
@@ -69,7 +69,7 @@ final class PermissionServer: @unchecked Sendable {
         }
     }
 
-    /// Hook'un bağlantısı biz yanıt vermeden kapanırsa istek düşer.
+    /// If the hook's connection closes before we answer, the request is dropped.
     private func watch(_ c: NWConnection, _ id: UUID) {
         c.receive(minimumIncompleteLength: 1, maximumLength: 1024) { [weak self] _, _, done, error in
             guard let self, self.open[id] != nil else { return }

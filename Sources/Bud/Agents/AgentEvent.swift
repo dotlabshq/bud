@@ -1,6 +1,6 @@
 import Foundation
 
-/// Hangi araçtan geldiği.
+/// Which tool it came from.
 enum AgentSource: String, Codable {
     case claude, codex, custom
 
@@ -8,21 +8,21 @@ enum AgentSource: String, Codable {
         switch self {
         case .claude: return "Claude Code"
         case .codex: return "Codex"
-        case .custom: return "Özel"
+        case .custom: return L("Custom", "Özel")
         }
     }
 }
 
-/// Uygulamanın anladığı sade olay türleri.
+/// The simple event kinds the app understands.
 enum AgentEventKind: String, Codable {
-    case sessionStart   // oturum açıldı
-    case working        // agent çalışıyor
-    case waiting        // izin ya da yanıt bekliyor
-    case done           // tur bitti
-    case error          // hata
-    case sessionEnd     // oturum kapandı
-    case idle           // boşa düştü (ör. bekleme iptal edildi); uyarı yok
-    case info           // sadece bilgi (CI, test vb. özel bildirimler)
+    case sessionStart   // session opened
+    case working        // agent is working
+    case waiting        // waiting for permission or an answer
+    case done           // turn finished
+    case error          // error
+    case sessionEnd     // session closed
+    case idle           // went idle (e.g. the wait was cancelled); no alert
+    case info           // just information (CI, tests and other custom notifications)
 }
 
 struct AgentEvent {
@@ -41,9 +41,9 @@ struct AgentEvent {
     }
 }
 
-/// Agent mesajlarını damlaya sığacak kısa bir cümleye indirir.
+/// Reduces agent messages to a short sentence that fits in the drop.
 enum MessageSummary {
-    /// Markdown işaretlerini atar, ilk anlamlı cümleyi alır, `limit` karakterde keser.
+    /// Strips Markdown, takes the first meaningful sentence and cuts it at `limit` characters.
     static func short(_ text: String?, limit: Int = 90) -> String? {
         guard let text else { return nil }
         var lines: [String] = [], headings: [String] = []
@@ -52,12 +52,12 @@ enum MessageSummary {
             var line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("```") { inCode.toggle(); continue }
             if inCode || line.isEmpty || line.hasPrefix("|") || line.allSatisfy({ "-=*_ ".contains($0) }) { continue }
-            // Başlıklar ("## Özet") bilgi taşımaz; yalnızca başka metin yoksa kullanılır
+            // Headings ("## Summary") carry no information; used only when there is no other text
             let isHeading = line.hasPrefix("#")
-            // Başlık, madde, alıntı işaretleri
+            // Heading, list and quote markers
             while let f = line.first, "#>*-+".contains(f) { line.removeFirst(); line = line.trimmingCharacters(in: .whitespaces) }
             if let r = line.range(of: #"^\d+[.)]\s+"#, options: .regularExpression) { line.removeSubrange(r) }
-            // [metin](bağlantı) → metin, **kalın** / `kod` → düz
+            // [text](link) → text, **bold** / `code` → plain
             line = line.replacingOccurrences(of: #"\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
             line = line.replacingOccurrences(of: #"\*{1,3}|`+|__"#, with: "", options: .regularExpression)
             line = line.trimmingCharacters(in: .whitespaces)
@@ -65,7 +65,7 @@ enum MessageSummary {
         }
         if lines.isEmpty { lines = headings }
         guard let first = lines.first else { return nil }
-        // İlk cümle; çok kısaysa (ör. "Tamam.") bir sonrakini de ekle
+        // First sentence; if it is very short (e.g. "Done."), add the next one
         var sentence = firstSentence(first)
         if sentence.count < 25, let last = sentence.last, ".!?".contains(last), lines.count > 1 {
             sentence += " " + firstSentence(lines[1])
@@ -85,18 +85,18 @@ enum MessageSummary {
         return line
     }
 
-    /// "45 sn", "4 dk", "1 sa 5 dk"; 10 saniyeden kısa turlar için nil.
+    /// "45 s", "4 min", "1 h 5 min"; nil for turns shorter than 10 seconds.
     static func duration(_ seconds: TimeInterval?) -> String? {
         guard let s = seconds, s >= 10 else { return nil }
-        if s < 60 { return "\(Int(s)) sn" }
+        if s < 60 { return L("\(Int(s)) s", "\(Int(s)) sn") }
         let m = Int((s / 60).rounded())
-        if m < 60 { return "\(m) dk" }
-        return m % 60 == 0 ? "\(m / 60) sa" : "\(m / 60) sa \(m % 60) dk"
+        if m < 60 { return L("\(m) min", "\(m) dk") }
+        return m % 60 == 0 ? L("\(m / 60) h", "\(m / 60) sa") : L("\(m / 60) h \(m % 60) min", "\(m / 60) sa \(m % 60) dk")
     }
 }
 
-/// Hook'lardan gelen ham JSON'u AgentEvent'e çevirir.
-/// Bu kısım saf Foundation; birim testi yazmak kolay.
+/// Turns raw hook JSON into an AgentEvent.
+/// Pure Foundation, so it is easy to unit test.
 enum AgentEventParser {
     struct Meta {
         var cwd: String?
@@ -112,7 +112,7 @@ enum AgentEventParser {
         }
     }
 
-    /// Claude Code hook girdisi: session_id, cwd, hook_event_name, (Notification için) message ...
+    /// Claude Code hook input: session_id, cwd, hook_event_name, message (for Notification) ...
     static func parseClaude(_ j: [String: Any], meta: Meta) -> AgentEvent? {
         guard let name = j["hook_event_name"] as? String else { return nil }
         let kind: AgentEventKind
@@ -121,16 +121,16 @@ enum AgentEventParser {
         case "UserPromptSubmit", "PreToolUse", "PostToolUse", "SubagentStop", "PreCompact": kind = .working
         case "Notification": kind = .waiting
         case "Stop": kind = .done
-        case "StopFailure": kind = .error       // tur bir API hatasıyla bitti
+        case "StopFailure": kind = .error       // the turn ended with an API error
         case "SessionEnd": kind = .sessionEnd
         default: return nil
         }
         let sessionId = (j["session_id"] as? String) ?? meta.cwd ?? "claude"
-        // Notification → "message"; Stop → "last_assistant_message" (Claude'un turdaki son cevabı)
+        // Notification → "message"; Stop → "last_assistant_message" (Claude's last reply in the turn)
         var message = (j["message"] as? String) ?? (j["last_assistant_message"] as? String)
         if let m = message, m.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { message = nil }
         if kind == .error { message = failureText(j["error"] as? String) ?? message }
-        if kind == .waiting, message == nil { message = "Seni bekliyor" }
+        if kind == .waiting, message == nil { message = L("Waiting for you", "Seni bekliyor") }
         return AgentEvent(source: .claude, kind: kind, sessionId: sessionId,
                           cwd: (j["cwd"] as? String) ?? meta.cwd, message: message,
                           termProgram: meta.termProgram)
@@ -138,16 +138,16 @@ enum AgentEventParser {
 
     private static func failureText(_ code: String?) -> String? {
         switch code {
-        case "rate_limit": return "Kullanım limiti doldu"
-        case "authentication_failed": return "Yeniden oturum açman gerekiyor"
-        case "billing_error": return "Ödeme sorunu"
-        case "server_error": return "Claude sunucusu yanıt vermiyor"
-        case "max_output_tokens": return "Yanıt çok uzun, yarıda kaldı"
+        case "rate_limit": return L("Usage limit reached", "Kullanım limiti doldu")
+        case "authentication_failed": return L("You need to sign in again", "Yeniden oturum açman gerekiyor")
+        case "billing_error": return L("Billing problem", "Ödeme sorunu")
+        case "server_error": return L("Claude is not responding", "Claude sunucusu yanıt vermiyor")
+        case "max_output_tokens": return L("The answer was too long and was cut off", "Yanıt çok uzun, yarıda kaldı")
         default: return nil
         }
     }
 
-    /// Codex `notify` girdisi: {"type":"agent-turn-complete", "last-assistant-message": ..., ...}
+    /// Codex `notify` input: {"type":"agent-turn-complete", "last-assistant-message": ..., ...}
     static func parseCodex(_ j: [String: Any], meta: Meta) -> AgentEvent? {
         let type = (j["type"] as? String) ?? "agent-turn-complete"
         let kind: AgentEventKind
@@ -165,7 +165,7 @@ enum AgentEventParser {
                           termProgram: meta.termProgram)
     }
 
-    /// Kendi betikleriniz için: {"kind":"done","title":"CI","message":"Derleme geçti","id":"ci"}
+    /// For your own scripts: {"kind":"done","title":"CI","message":"Build passed","id":"ci"}
     static func parseCustom(_ j: [String: Any], meta: Meta) -> AgentEvent? {
         let kind = AgentEventKind(rawValue: (j["kind"] as? String) ?? "info") ?? .info
         return AgentEvent(source: .custom, kind: kind,

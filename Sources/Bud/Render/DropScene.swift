@@ -1,30 +1,30 @@
 import AppKit
 import SwiftUI
 
-/// Damlanın içindeki yazı ya da simge.
+/// The text or symbol inside the drop.
 enum DropLabel: Equatable {
     case none
     case check
     case cross
-    /// İzin isteği. `decidable` değilse ✓ / ✕ yerine tek bir "Aç" düğmesi çizilir.
+    /// A permission request. If not `decidable`, a single "Open" button is drawn instead of ✓ / ✕.
     case request(String, decidable: Bool)
     case text(String)
-    /// `extra`: üç damlacığa sığmayan çalışan oturum sayısı.
+    /// `extra`: working sessions that do not fit in the three droplets.
     case limits(five: Double?, week: Double?, extra: Int = 0)
     case fiveHour(Double?)
 
-    static func percent(_ v: Double?) -> String { v.map { "%\(Int($0.rounded()))" } ?? "-" }
+    static func percent(_ v: Double?) -> String { v.map(percentText) ?? "-" }
 
-    /// (metin, sayı mı) parçaları.
+    /// (text, is it a number) parts.
     var parts: [(String, Bool)] {
         switch self {
         case .none, .check, .cross: return []
         case .request(let s, _): return [(s, false)]
         case .text(let s): return [(s, false)]
         case .limits(let five, let week, let extra):
-            return [("5 saat ", false), (Self.percent(five), true), ("  hafta ", false), (Self.percent(week), true)]
+            return [(L("5-hour ", "5 saat "), false), (Self.percent(five), true), (L("  week ", "  hafta "), false), (Self.percent(week), true)]
                 + (extra > 0 ? [("  +", false), ("\(extra)", true)] : [])
-        case .fiveHour(let v): return [("5 saat ", false), (Self.percent(v), true)]
+        case .fiveHour(let v): return [(L("5-hour ", "5 saat "), false), (Self.percent(v), true)]
         }
     }
 
@@ -32,14 +32,14 @@ enum DropLabel: Equatable {
 
     private static let mono = NSFont.monospacedSystemFont(ofSize: K.fontSize, weight: .regular)
 
-    /// Düğmelerin toplam genişliği, yazıyla arasındaki boşluk dahil.
+    /// Total width of the buttons, including the gap to the text.
     var buttonsWidth: Double {
         guard case .request(_, let decidable) = self else { return 0 }
         return K.textToButton + (decidable ? 2 * K.buttonSize + K.buttonGap : Self.openButtonWidth)
     }
-    static let openButtonWidth = 38.0
+    static let openButtonWidth = 46.0
 
-    /// Damla merkezine göre düğme alanları: ✓ ve ✕ ya da yalnızca "Aç".
+    /// Button areas relative to the drop's center: ✓ and ✕, or only "Open".
     func buttons(at c: CGPoint) -> [(DropButton, CGRect)] {
         guard case .request(_, let decidable) = self else { return [] }
         let right = c.x + width / 2, y = c.y - K.buttonSize / 2
@@ -48,7 +48,7 @@ enum DropLabel: Equatable {
                 (.deny, CGRect(x: right - K.buttonSize, y: y, width: K.buttonSize, height: K.buttonSize))]
     }
 
-    /// Referans ölçeğindeki genişlik (düğmeler dahil).
+    /// Width at reference scale (including buttons).
     var width: Double {
         if case .request(let s, _) = self { return (s as NSString).size(withAttributes: [.font: Self.mono]).width + buttonsWidth }
         return textWidth
@@ -58,7 +58,7 @@ enum DropLabel: Equatable {
         parts.reduce(0) { $0 + ($1.0 as NSString).size(withAttributes: [.font: Self.font($1.1)]).width }
     }
 
-    /// Yazıyı `limit` genişliğine sığdırır, gerekirse sonunu keser.
+    /// Fits the text into `limit`, cutting the end if needed.
     static func fitting(_ s: String, limit: Double) -> DropLabel {
         var s = s
         if DropLabel.text(s).width <= limit { return .text(s) }
@@ -69,23 +69,23 @@ enum DropLabel: Equatable {
 
 enum DropButton { case allow, deny, open }
 
-/// Bir karede çizilecek her şey, referans uzayında.
+/// Everything drawn in one frame, in reference space.
 struct DropScene {
     struct Liquid {
-        var drop: Drop          // esnemiş biçim
-        var speed: Double       // çalkalanma için vx
+        var drop: Drop          // stretched shape
+        var speed: Double       // vx, for the sloshing
         var level: Double       // 0–100
         var color: Color
     }
 
     var glass = LiquidShape.Outline.empty
     var liquids: [Liquid] = []
-    var wave = 0.0              // dalga yüksekliği
+    var wave = 0.0              // wave height
     var time = 0.0
     var labels: [(label: DropLabel, center: CGPoint)] = []
     var labelOpacity = 0.0
 
-    /// Hata bildirimi: kırmızı kenar ve hafif kırmızı ton.
+    /// Error notice: a red edge and a slight red tint.
     var isError = false
     static let error = Color(red: 0xF2 / 255.0, green: 0x55 / 255.0, blue: 0x5A / 255.0)
 
@@ -94,7 +94,7 @@ struct DropScene {
     static let deny = Color(red: 0x24 / 255.0, green: 0x47 / 255.0, blue: 0x4B / 255.0)
     static let edge = Color(red: 0xBF / 255.0, green: 0xDB / 255.0, blue: 0xDE / 255.0).opacity(0.8)
 
-    /// Cam gövdenin tonu ve içeri doğru kenar çizgisi.
+    /// The glass body's tone and its inner edge line.
     func drawGlass(in ctx: GraphicsContext, fill: Color, edge: Color, line: Double = 1) {
         ctx.fill(Path(glass.body), with: .color(fill))
         var c = ctx
@@ -142,7 +142,7 @@ struct DropScene {
                         Self.icon(c, cross: true, at: mid, size: K.buttonIcon, color: .white)
                     case .open:
                         c.fill(shape, with: .color(Self.deny))
-                        c.draw(Text("Aç").font(.system(size: K.fontSize, weight: .medium)).foregroundColor(.white), at: mid)
+                        c.draw(Text(L("Open", "Aç")).font(.system(size: K.fontSize, weight: .medium)).foregroundColor(.white), at: mid)
                     }
                 }
             } else if label != .none {
@@ -154,7 +154,7 @@ struct DropScene {
         }
     }
 
-    /// 24'lük kutuda tanımlı ✓ ya da ✕, çizgi 2.
+    /// A ✓ or ✕ defined in a box of 24, line width 2.
     private static func icon(_ c: GraphicsContext, cross: Bool, at center: CGPoint, size: Double, color: Color) {
         let k = size / 24
         var p = Path()

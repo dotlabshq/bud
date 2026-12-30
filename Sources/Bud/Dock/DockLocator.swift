@@ -1,16 +1,16 @@
 import AppKit
 
-/// Damlanın çizileceği yer: referans uzayından ekrana dönüşüm.
+/// Where the drop is drawn: the transform from reference space to the screen.
 struct DropPlacement: Equatable {
     var layout: DropLayout
-    var scale: Double           // s = Dock yüksekliği / 60
-    /// Referans uzayında (D, CY) ya da köşe yerleşiminde (cornerRight, cornerEdgeY) noktasının ekran karşılığı (AppKit).
+    var scale: Double           // s = Dock height / 60
+    /// The screen position (AppKit) of (D, CY) in reference space, or of (cornerRight, cornerEdgeY) in the corner layout.
     var anchor: CGPoint
     var screen: CGRect
-    /// Dock kenarı ile ekranın sağ kenarı arasındaki kullanılabilir genişlik, referans biriminde.
+    /// Usable width between the Dock's edge and the right edge of the screen, in reference units.
     var room: Double
 
-    /// Referans uzayında pencerenin kapladığı alan.
+    /// The area the window covers, in reference space.
     var canvas: CGRect {
         switch layout {
         case .dock:
@@ -35,7 +35,7 @@ struct DropPlacement: Equatable {
         return CGPoint(x: a.x + (p.x - anchor.x) / scale, y: a.y - (p.y - anchor.y) / scale)
     }
 
-    /// Dock'un çerçevesi biliniyorsa yanından, yer yoksa ya da bilinmiyorsa ekranın sağ altından.
+    /// Next to the Dock if its frame is known, or from the bottom right of the screen if it is unknown or there is no room.
     static func resolve(dock: CGRect?, screen: CGRect, dockHeightHint: Double) -> DropPlacement {
         if let dock, dock.height > 20 {
             let s = dock.height / K.dockH
@@ -49,9 +49,9 @@ struct DropPlacement: Equatable {
     }
 }
 
-/// Gerçek Dock'un yerini izin istemeden okur.
-/// `CoreDockGetRect` macOS'un belgelenmemiş bir çağrısıdır (App Store'a uygun değildir). Bir gün kaldırılırsa
-/// damla kendiliğinden köşe yerleşimine geçer. Belgelenmiş tek yol Erişilebilirlik izni istemek olurdu.
+/// Reads the real Dock's position without asking for permission.
+/// `CoreDockGetRect` is an undocumented macOS call (not allowed on the App Store). If it is ever removed,
+/// the drop falls back to the corner layout. The only documented way would be asking for Accessibility access.
 @MainActor
 enum DockLocator {
     private typealias GetRect = @convention(c) (UnsafeMutablePointer<CGRect>) -> Void
@@ -74,13 +74,13 @@ enum DockLocator {
         return .resolve(dock: dock, screen: screen.frame, dockHeightHint: visible > 30 ? visible : K.dockH)
     }
 
-    /// Dock'un ayırdığı alandan görünen camı bulur.
-    /// Ölçüm (macOS 27, simge 36): alan ekranın altından 56 pt, cam 6–55 pt arası; yatayda ikisi aynı.
+    /// Finds the visible glass inside the area the Dock reserves.
+    /// Measured on macOS 27, icon size 36: the area is 56 pt from the bottom, the glass 6–55 pt; same width.
     nonisolated static func glass(reserved r: CGRect) -> CGRect {
         CGRect(x: r.minX, y: r.minY + 6, width: r.width, height: max(0, r.height - 7))
     }
 
-    /// Dock'un ayırdığı alan, AppKit koordinatlarında (çağrı sol üstten sayar).
+    /// The area the Dock reserves, in AppKit coordinates (the call counts from the top left).
     private static func dockFrame(mainHeight: CGFloat) -> CGRect? {
         guard let getRect else { return nil }
         var r = CGRect.zero

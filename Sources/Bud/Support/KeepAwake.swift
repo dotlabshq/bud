@@ -1,9 +1,9 @@
 import Foundation
 import IOKit.pwr_mgt
 
-/// Mac'i (ve isteğe bağlı ekranı) uykudan alıkoyar: 1 / 4 / 8 saat, süresiz ya da agent çalışırken.
-/// macOS güç yönetimi "assertion"ı kullanır; uygulama kapanınca sistem onu kendiliğinden bırakır.
-/// Not: Kapak kapatılınca uyku bunlarla engellenemez (harici ekran + güç bağlı değilse).
+/// Keeps the Mac (and optionally the display) awake: 1 / 4 / 8 hours, indefinitely, or while an agent works.
+/// Uses a macOS power assertion; the system releases it when the app quits.
+/// Note: this cannot prevent sleep when the lid is closed (unless an external display and power are connected).
 @MainActor
 final class KeepAwake {
     enum Mode: Equatable {
@@ -12,7 +12,7 @@ final class KeepAwake {
         case indefinite
     }
 
-    /// Güç yönetimi çağrıları; testlerde sahtesi verilir.
+    /// Power management calls; tests pass a fake.
     struct Power {
         var create: (_ reason: String, _ display: Bool) -> IOPMAssertionID?
         var release: (IOPMAssertionID) -> Void
@@ -30,13 +30,13 @@ final class KeepAwake {
     }
 
     private(set) var mode: Mode = .off
-    /// Ekran da açık kalsın mı (kapalıysa yalnızca sistem uykusu engellenir, ekran kararabilir).
+    /// Keep the display on too (if off, only system sleep is prevented and the display may turn off).
     var keepDisplayOn: Bool { didSet { if oldValue != keepDisplayOn { apply(force: true) } } }
-    /// "Agent çalışırken uyanık tut" açık mı ve şu an çalışan agent var mı.
+    /// Is "Keep awake while an agent works" on, and is an agent working now?
     var whileAgentsWork: Bool { didSet { apply() } }
     var agentsWorking = false { didSet { if oldValue != agentsWorking { apply() } } }
 
-    /// Süre dolunca çağrılır (damla ve bildirim için).
+    /// Called when the time is up (for the drop and the notification).
     var onExpire: (() -> Void)?
     var onChange: (() -> Void)?
 
@@ -53,7 +53,7 @@ final class KeepAwake {
         self.whileAgentsWork = whileAgentsWork
     }
 
-    /// Uygulama yeniden açıldığında yarım kalan süreyi geri yükler.
+    /// Restores an unfinished period when the app is opened again.
     func restore(now: Date = Date()) {
         guard let d = defaults else { return }
         if d.bool(forKey: "keepAwakeIndefinite") {
@@ -63,7 +63,7 @@ final class KeepAwake {
         }
     }
 
-    /// nil = süresiz.
+    /// nil = indefinitely.
     func start(_ duration: TimeInterval?, now: Date = Date()) {
         if let duration { start(until: now.addingTimeInterval(duration)) }
         else {
@@ -88,7 +88,7 @@ final class KeepAwake {
         apply()
     }
 
-    /// Süre dolduysa kapatır (zamanlayıcıdan ve testlerden çağrılır).
+    /// Turns off if the time is up (called by the timer and by tests).
     func checkExpiry(now: Date = Date()) {
         guard case .until(let end) = mode, end <= now else { return }
         stop()
@@ -96,7 +96,7 @@ final class KeepAwake {
     }
 
     var isActive: Bool { mode != .off }
-    /// Assertion şu an tutuluyor mu (elle açılmış ya da agent çalıştığı için).
+    /// Is the assertion held right now (turned on by hand or because an agent is working)?
     var isHolding: Bool { assertion != nil }
 
     func remaining(now: Date = Date()) -> TimeInterval? {
@@ -104,21 +104,21 @@ final class KeepAwake {
         return nil
     }
 
-    /// Menü için: "3 sa 12 dk kaldı", "süresiz", "agent çalışırken"
+    /// For the menu: "3 h 12 min left", "indefinitely", "agent working"
     func statusText(now: Date = Date()) -> String? {
         switch mode {
-        case .indefinite: return "süresiz"
+        case .indefinite: return L("indefinitely", "süresiz")
         case .until:
             guard let r = remaining(now: now) else { return nil }
             let m = Int((r / 60).rounded(.up))
-            if m < 60 { return "\(m) dk kaldı" }
-            return m % 60 == 0 ? "\(m / 60) sa kaldı" : "\(m / 60) sa \(m % 60) dk kaldı"
+            if m < 60 { return L("\(m) min left", "\(m) dk kaldı") }
+            return m % 60 == 0 ? L("\(m / 60) h left", "\(m / 60) sa kaldı") : L("\(m / 60) h \(m % 60) min left", "\(m / 60) sa \(m % 60) dk kaldı")
         case .off:
-            return whileAgentsWork && agentsWorking ? "agent çalışıyor" : nil
+            return whileAgentsWork && agentsWorking ? L("agent working", "agent çalışıyor") : nil
         }
     }
 
-    // MARK: - İç işler
+    // MARK: - Internals
 
     private func apply(force: Bool = false) {
         let want = mode != .off || (whileAgentsWork && agentsWorking)

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Gelen bir mesaj ve ait olduğu abonelik.
+/// An incoming message and the subscription it belongs to.
 struct NtfyItem: Equatable {
     var subscriptionId: String
     var source: String
@@ -9,8 +9,8 @@ struct NtfyItem: Equatable {
     var unread = true
 }
 
-/// Birden çok ntfy sunucusuna / konusuna aynı anda abone olur (her abonelik için bir `/json` akışı).
-/// Koparsa artan aralıklarla yeniden bağlanır ve arada kaçan mesajları sunucunun önbelleğinden alır.
+/// Subscribes to several ntfy servers / topics at once (one `/json` stream per subscription).
+/// Reconnects with growing delays after a drop and fetches missed messages from the server's cache.
 @MainActor
 final class NtfyClient {
     enum Status: Equatable {
@@ -19,9 +19,9 @@ final class NtfyClient {
 
         var label: String {
             switch self {
-            case .connecting: return "bağlanıyor"
-            case .connected: return "bağlı"
-            case .unauthorized: return "erişim reddedildi"
+            case .connecting: return L("connecting", "bağlanıyor")
+            case .connected: return L("connected", "bağlı")
+            case .unauthorized: return L("access denied", "erişim reddedildi")
             case .failed(let why): return why
             }
         }
@@ -32,9 +32,9 @@ final class NtfyClient {
 
     private(set) var subscriptions: [NtfySubscription]
     private(set) var status: [String: Status] = [:]
-    private(set) var history: [NtfyItem] = []       // yeniden eskiye; diske yazılmaz
+    private(set) var history: [NtfyItem] = []       // newest first; never written to disk
 
-    /// Kısa sürede gelen mesajlar tek seferde bildirilir (ör. uykudan uyanınca).
+    /// Messages arriving close together are reported once (e.g. after waking from sleep).
     var onMessages: (([NtfyItem]) -> Void)?
     var onChange: (() -> Void)?
 
@@ -51,15 +51,15 @@ final class NtfyClient {
         subscriptions = defaults.data(forKey: Self.defaultsKey)
             .flatMap { try? JSONDecoder().decode([NtfySubscription].self, from: $0) } ?? []
         let c = URLSessionConfiguration.ephemeral
-        c.timeoutIntervalForRequest = 120               // sunucu 45 sn'de bir keepalive yollar
+        c.timeoutIntervalForRequest = 120               // the server sends a keepalive every 45 s
         c.timeoutIntervalForResource = 7 * 24 * 3600
-        c.httpMaximumConnectionsPerHost = 64            // her abonelik bir bağlantıyı açık tutar
+        c.httpMaximumConnectionsPerHost = 64            // every subscription keeps a connection open
         session = URLSession(configuration: c)
     }
 
     var unreadCount: Int { history.filter { $0.unread && !$0.muted }.count }
 
-    // MARK: - Abonelikler
+    // MARK: - Subscriptions
 
     func start() { subscriptions.forEach { connect($0.id) } }
 
@@ -103,12 +103,12 @@ final class NtfyClient {
         onChange?()
     }
 
-    /// Mac uykudan uyanınca eski bağlantılar ölü olabilir; zaman aşımını beklemeden yenile.
+    /// Old connections may be dead after the Mac wakes; renew them without waiting for the timeout.
     func reconnectAll() { start() }
 
     func reconnect(_ id: String) { connect(id) }
 
-    // MARK: - Bağlantı
+    // MARK: - Connection
 
     private func connect(_ id: String) {
         tasks[id]?.cancel()
@@ -126,7 +126,7 @@ final class NtfyClient {
         onChange?()
     }
 
-    /// 2, 4, 8 … en fazla 300 sn.
+    /// 2, 4, 8 … up to 300 s.
     nonisolated static func backoff(failures: Int) -> Double { min(300, pow(2, Double(min(max(failures, 1), 10)))) }
 
     private struct StreamEnd {
@@ -135,15 +135,15 @@ final class NtfyClient {
         var minimumWait = 0.0
     }
 
-    /// Akış kapanana kadar okur. Abonelik silindiyse `nil`.
+    /// Reads until the stream closes. `nil` if the subscription was removed.
     private func streamOnce(_ id: String) async -> StreamEnd? {
         guard let sub = subscriptions.first(where: { $0.id == id }), let url = sub.streamURL else { return nil }
         var req = URLRequest(url: url)
         if sub.hasToken {
             let read = tokens.read
-            // Anahtar Zinciri izin penceresi açabilir; arayüzü kilitlemesin
+            // Keychain may show a permission window; do not block the interface
             guard let token = await Task.detached(operation: { read(id) }).value else {
-                return StreamEnd(status: .failed("erişim anahtarı okunamadı"), minimumWait: 300)
+                return StreamEnd(status: .failed(L("access token could not be read", "erişim anahtarı okunamadı")), minimumWait: 300)
             }
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
@@ -153,8 +153,8 @@ final class NtfyClient {
             switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
             case 200: break
             case 401, 403: return StreamEnd(status: .unauthorized, minimumWait: 300)
-            case 429: return StreamEnd(status: .failed("sunucu sınırı aşıldı"), minimumWait: 60)
-            case let code: return StreamEnd(status: .failed("sunucu hatası \(code)"))
+            case 429: return StreamEnd(status: .failed(L("server limit exceeded", "sunucu sınırı aşıldı")), minimumWait: 60)
+            case let code: return StreamEnd(status: .failed(L("server error \(code)", "sunucu hatası \(code)")))
             }
             for try await line in bytes.lines {
                 try Task.checkCancellation()
@@ -162,12 +162,12 @@ final class NtfyClient {
                 case .open: opened = true; setStatus(id, .connected)
                 case .message(let m): receive(m, for: id)
                 case .other: break
-                case nil: return StreamEnd(status: .failed("ntfy sunucusu değil"), opened: opened, minimumWait: 60)
+                case nil: return StreamEnd(status: .failed(L("not an ntfy server", "ntfy sunucusu değil")), opened: opened, minimumWait: 60)
                 }
             }
-            return StreamEnd(status: .failed("bağlantı kapandı"), opened: opened)
+            return StreamEnd(status: .failed(L("connection closed", "bağlantı kapandı")), opened: opened)
         } catch {
-            return StreamEnd(status: .failed("bağlanılamadı"), opened: opened)
+            return StreamEnd(status: .failed(L("could not connect", "bağlanılamadı")), opened: opened)
         }
     }
 
@@ -201,7 +201,7 @@ final class NtfyClient {
     }
 }
 
-/// Yönlendirme başka bir sunucuya (ya da https'ten http'ye) giderse izlemez; erişim anahtarı sızmasın.
+/// Does not follow redirects to another server (or from https to http), so the access token cannot leak.
 private final class SameHostRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {

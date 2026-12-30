@@ -1,6 +1,6 @@
 #!/bin/bash
-# Bud.app paketini oluşturur: build/Bud.app
-# Kullanım: scripts/build-app.sh [debug|release]   (varsayılan: release)
+# Builds the Bud.app bundle: build/Bud.app
+# Usage: scripts/build-app.sh [debug|release]   (default: release)
 set -euo pipefail
 
 CONFIG="${1:-release}"
@@ -15,7 +15,7 @@ echo "→ swift build ($CONFIG)"
 swift build -c "$CONFIG"
 BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
 
-echo "→ Paket hazırlanıyor: $OUT"
+echo "→ Building the bundle: $OUT"
 rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 cp "$BIN_DIR/$APP_NAME" "$OUT/Contents/MacOS/$APP_NAME"
@@ -37,7 +37,7 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <!-- http yalnızca yerel ağdaki ntfy sunucuları için; internette https zorunlu kalır -->
+  <!-- http only for ntfy servers on the local network; https stays required on the internet -->
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsLocalNetworking</key><true/>
@@ -50,17 +50,17 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
     </dict>
   </dict>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>Bud, yerel ağındaki ntfy sunucularına bağlanmak için izin ister.</string>
+  <string>Bud connects to ntfy servers on your local network.</string>
   <key>NSAppleEventsUsageDescription</key>
-  <string>Bud, agent'ın çalıştığı terminal sekmesini öne getirmek için izin ister.</string>
+  <string>Bud brings the app your agent runs in to the front.</string>
 </dict>
 </plist>
 PLIST
 
-# Yerel kullanım için geçici (ad-hoc) imza. Dağıtım için Developer ID ile imzalayıp notarize edin (README).
+# Ad-hoc signature for local use. To distribute, sign with a Developer ID and notarize.
 SIGN_ID="${SIGN_ID:--}"
-echo "→ İmzalanıyor ($SIGN_ID)"
+echo "→ Signing ($SIGN_ID)"
 codesign --force --deep --sign "$SIGN_ID" "$OUT"
 
-echo "✓ Hazır: $OUT"
-echo "  Çalıştırmak için: open \"$OUT\""
+echo "✓ Ready: $OUT"
+echo "  To run: open \"$OUT\""

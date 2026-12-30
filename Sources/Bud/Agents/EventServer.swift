@@ -1,13 +1,13 @@
 import Foundation
 import Network
 
-/// Sadece 127.0.0.1 üzerinde dinleyen çok küçük bir HTTP sunucusu.
-/// Hook betiği olayları buraya POST eder:
-///   POST /event/claude   (Claude Code hook JSON'u)
-///   POST /event/codex    (Codex notify JSON'u)
+/// A tiny HTTP server that listens on 127.0.0.1 only.
+/// The hook script POSTs events here:
+///   POST /event/claude   (Claude Code hook JSON)
+///   POST /event/codex    (Codex notify JSON)
 ///   POST /event/custom   ({"kind":"done","title":"CI","message":"..."})
-///   POST /limits/claude  (Claude Code statusline JSON'u; yanıt gövdesi statusline'da gösterilecek satır)
-/// Her istekte X-Bud-Token başlığı doğru olmalı.
+///   POST /limits/claude  (Claude Code statusline JSON; the response body is the line to show)
+/// Every request needs the right X-Bud-Token header.
 final class EventServer {
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "bud.events")
@@ -24,19 +24,19 @@ final class EventServer {
         self.onLimits = onLimits
     }
 
-    /// Port doluysa sıradaki birkaç portu dener. Başarılı portu ~/.bud/port dosyasına yazar
-    /// (testlerde `writePortFile: false`, yoksa çalışan uygulamanın port dosyası bozulur).
+    /// If the port is taken, tries the next few. Writes the one it got to ~/.bud/port
+    /// (`writePortFile: false` in tests, or they would break the running app's port file).
     func start(writePortFile: Bool = true) {
         for offset in 0..<10 {
             let p = EventServer.basePort + UInt16(offset)
             if tryStart(port: p) {
                 port = p
                 if writePortFile { AppPaths.writePort(p) }
-                NSLog("Bud: olay sunucusu 127.0.0.1:\(p) üzerinde")
+                NSLog("Bud: event server on 127.0.0.1:\(p)")
                 return
             }
         }
-        NSLog("Bud: olay sunucusu başlatılamadı")
+        NSLog("Bud: event server could not start")
     }
 
     private func tryStart(port: UInt16) -> Bool {
@@ -59,7 +59,7 @@ final class EventServer {
             _ = ready.wait(timeout: .now() + 1.0)
             if result.ok {
                 l.stateUpdateHandler = { state in
-                    if case .failed(let err) = state { NSLog("Bud: dinleyici hatası \(err)") }
+                    if case .failed(let err) = state { NSLog("Bud: listener error \(err)") }
                 }
                 listener = l
                 return true
@@ -73,7 +73,7 @@ final class EventServer {
 
     func stop() { listener?.cancel() }
 
-    // MARK: - Bağlantı
+    // MARK: - Connection
 
     private func handle(_ conn: NWConnection) {
         conn.start(queue: queue)
@@ -86,7 +86,7 @@ final class EventServer {
             var buf = buffer
             if let data { buf.append(data) }
 
-            // Başlıklar için 64 KB pay
+            // 64 KB allowance for headers
             if buf.count > HTTPRequest.maxBodySize + 64 * 1024 { self.respond(conn, status: "413 Payload Too Large"); return }
 
             let parsed: HTTPRequest?
@@ -147,22 +147,22 @@ final class EventServer {
     }
 }
 
-/// Dinleyici başladı mı? (@Sendable kapanış içinde değiştirilebilsin diye sınıf)
+/// Did the listener start? (a class so it can be changed inside a @Sendable closure)
 private final class StartResult: @unchecked Sendable { var ok = false }
 
-/// Minimal HTTP/1.1 istek ayrıştırıcı. Başlıklar ve Content-Length kadar gövde gelince istek döner.
+/// Minimal HTTP/1.1 request parser. Returns a request once the headers and Content-Length bytes of body are in.
 struct HTTPRequest {
     var method: String
     var path: String
     var headers: [String: String]
     var body: Data
 
-    /// Kabul edilen en büyük gövde (sunucu da bu sınırı aşan tamponu reddeder).
+    /// Largest accepted body (the server also rejects buffers beyond this).
     static let maxBodySize = 2 * 1024 * 1024
 
     enum ParseError: Error { case invalidContentLength }
 
-    /// Başlıklar ya da gövde henüz tamamlanmadıysa `nil`, istek geçersizse hata döner.
+    /// `nil` if the headers or body are not complete yet; throws if the request is invalid.
     static func parse(_ data: Data) throws -> HTTPRequest? {
         let sep = Data("\r\n\r\n".utf8)
         guard let range = data.range(of: sep) else { return nil }
@@ -179,7 +179,7 @@ struct HTTPRequest {
             let v = line[line.index(after: idx)...].trimmingCharacters(in: .whitespaces)
             headers[k] = v
         }
-        // Negatif ya da devasa Content-Length aralık oluştururken çökme yaratır; geçersiz say.
+        // A negative or huge Content-Length would crash when building the range; treat it as invalid.
         guard let length = Int(headers["content-length"] ?? "0"), (0...Self.maxBodySize).contains(length) else {
             throw ParseError.invalidContentLength
         }

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Dock'un hemen üstünde duran, saydam ve odak almayan pencere.
+/// A transparent window just above the Dock that never takes focus.
 final class OverlayPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
@@ -19,13 +19,13 @@ final class OverlayPanel: NSPanel {
         isMovable = false
     }
 
-    /// Dock'un üstüne ve ekranın altına taşabilsin.
+    /// Allow it to extend over the Dock and below the screen.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// SwiftUI içeriğinin üstünde tıklamaları yakalar.
+/// Catches clicks above the SwiftUI content.
 final class ClickView: NSView {
-    /// Ekran koordinatıyla.
+    /// In screen coordinates.
     var onClick: ((CGPoint) -> Void)?
     var contextMenu: (() -> NSMenu?)?
 
@@ -37,11 +37,11 @@ final class ClickView: NSView {
     }
 }
 
-/// Damlanın malzemesi.
+/// What the drop is made of.
 enum DropMaterial {
     case glass, solid
 
-    /// Liquid Glass macOS 26 ile geldi; öncesinde ve "Saydamlığı Azalt" açıkken düz renk.
+    /// Liquid Glass arrived in macOS 26; before that, and with Reduce Transparency on, a solid color.
     static func resolve(preferSolid: Bool) -> DropMaterial {
         guard #available(macOS 26, *), !preferSolid, !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else { return .solid }
         return .glass
@@ -74,15 +74,15 @@ struct DropView: View {
                     var t = toView
                     let path = model.scene.glass.body.copy(using: &t) ?? CGMutablePath()
                     if !path.isEmpty {
-                        // Cam doğrudan bu biçimle çizilirse koyu bir kenar ve Dock'la birleşen yerde ikinci bir çizgi çıkıyor.
-                        // Bu yüzden pencereden büyük bir cam, damlanın biçimiyle kesiliyor.
+                        // Drawing the glass directly in this shape gives a dark rim and a second line where it meets the Dock.
+                        // So a glass larger than the window is cut to the drop's shape.
                         Color.clear.glassEffect(.regular, in: Rectangle()).padding(-20).mask(GlassShape(outline: Path(path)))
                     }
                 }
                 Canvas { ctx, _ in
                     var ctx = ctx
                     ctx.concatenate(toView)
-                    // Değerler gerçek Dock'tan ölçüldü (macOS 27, koyu görünüm): ton farkı ve kenar çizgisi
+                    // Values measured from the real Dock (macOS 27, dark mode): tone difference and edge line
                     let glass = model.material == .glass
                     model.scene.drawGlass(in: ctx, fill: glass ? glassTint : solidFill, edge: .white.opacity(scheme == .dark ? 0.26 : 0.5),
                                           line: 1 / p.scale)
@@ -95,13 +95,13 @@ struct DropView: View {
 
     private var glassTint: Color { scheme == .dark ? .black.opacity(0.15) : .clear }
 
-    /// Dock'un tonuna yakın; beyaz yazı iki görünümde de okunur.
+    /// Close to the Dock's tone; white text is readable in both appearances.
     private var solidFill: Color {
         let c = scheme == .dark ? Color(white: 0.27) : Color(red: 0.42, green: 0.45, blue: 0.49)
         return c.opacity(reduceTransparency ? 1 : 0.82)
     }
 
-    /// Geliştirici: Dock'un hesaplanan sağ kenarı, üst ve alt çizgisi.
+    /// Developer: the computed right edge, top and bottom of the Dock.
     private func drawGuides(_ ctx: GraphicsContext, _ p: DropPlacement) {
         var g = Path()
         let c = p.canvas

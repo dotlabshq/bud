@@ -1,105 +1,99 @@
-# Tasarım ve hareket
+# Look and motion
 
-Ölçüler punto (pt), referans Dock yüksekliği **60**. Gerçek Dock yüksekliği `H` ise her uzunluk `s = H / 60` ile çarpılır. Motor 60'lık uzayda çalışır, `s` yalnızca çizimde uygulanır.
-`D` = Dock camının sağ kenarı, `CY` = Dock camının dikey ortası. Referansta D=290, CY=132. y aşağı doğru artar (AppKit'te çevir).
+Measurements are in points for a reference Dock that is **60** high. For a Dock of height `H`, every length is multiplied by `s = H / 60`.
+The engine works in this 60-point space; `s` is applied only when drawing.
+`D` is the right edge of the Dock's glass and `CY` its vertical center. In the reference D=290, CY=132. y grows downward.
 
-## Damlalar
-Beş damla her zaman vardır, boşta Dock'un içinde saklanır: `0` Claude, `1` Codex, `2-4` alt görevler.
-Hepsi kapsüldür: köşe yarıçapı = yükseklik / 2. `x`, `y` merkezdir.
+`reference/reference.html` is the source of truth. If something disagrees: reference HTML > `golden.json` > this file.
 
-### Hedefler
-| Durum | Claude genişliği | Codex genişliği | Alt görevler |
+## Drops
+There are always five drops, hidden inside the Dock when idle: `0` Claude, `1` Codex, `2-4` droplets.
+All are capsules: corner radius = height / 2. `x`, `y` is the center.
+
+### Goals
+| State | Claude width | Codex width | Droplets |
 |---|---|---|---|
-| `idle` | Dock içinde | Dock içinde | Dock içinde |
-| `work` | 44 | 44 | görünür |
-| `open` (üzerine gelme) | 178 | 104 | görünür |
-| `ask` (izin) | 170 | 44 | görünür |
-| `done` | 44 | 44 | Dock içinde |
+| `idle` | in the Dock | in the Dock | in the Dock |
+| `work` | 44 | 44 | visible |
+| `open` (hover) | 178 | 104 | visible |
+| `ask` (permission) | 170 | 44 | visible |
+| `done` | 44 | 44 | in the Dock |
 
-- Dock içindeki hedef: `x = D - 26`, `y = CY`, `w = h = 40` (alt görevlerde 16).
-- Claude: sol kenar **her zaman** `D + 30`, yükseklik 44. Yani yalnızca sağa doğru genişler.
-- Codex çalışıyorsa: sol kenar = Claude'un sağ kenarı + 16, yükseklik 44. Çalışmıyorsa Dock içinde.
-- Alt görev `i` (0, 1, 2): 18x18, `R` = son büyük damlanın sağ kenarı,
-  `x = min(D + 374, R + 22 + (i > 1 ? 24 : 0))`, `y = CY + [-11, +13, -2][i]`. En çok üç tane çizilir.
+- Goal inside the Dock: `x = D - 26`, `y = CY`, `w = h = 40` (16 for droplets).
+- Claude: the left edge is **always** `D + 30`, height 44, so it only grows to the right.
+- Codex, when working: left edge = Claude's right edge + 16, height 44. Otherwise inside the Dock.
+- Droplet `i` (0, 1, 2): 18x18, with `R` the right edge of the last large drop:
+  `x = min(D + 374, R + 22 + (i > 1 ? 24 : 0))`, `y = CY + [-11, +13, -2][i]`. At most three are drawn.
 
-## Hareket
-Saniyede **60 sabit tick**. Kareler arası süreyi biriktir, her 1/60 saniye için bir adım at. Kare başına süre en çok 0,1 s sayılır.
+## Motion
+**60 fixed ticks** per second. Accumulate the time between frames and take one step per 1/60 s. A frame counts as at most 0.1 s.
 
-Her damlanın `x, y, w, h` değerleri için ayrı ayrı:
+For each drop, separately for `x, y, w, h`:
 ```
-v     = (v + (hedef - değer) * 0.055) * 0.79
-değer = değer + v
+v     = (v + (goal - value) * 0.055) * 0.79
+value = value + v
 ```
-- Hedef değişince hız **sıfırlanmaz**. Akışkanlık hissi buradan gelir.
-- `idle -> work`: 7. tick'te (yaklaşık 0,12 s) kenarı geçer, 16. tick'te (0,27 s) en uzak noktaya gider (x=352.85, hedef 342), yaklaşık 45. tick'te durur.
+- Velocity is **not** reset when the goal changes. That is where the fluid feel comes from.
+- `idle -> work`: passes the edge at tick 7 (about 0.12 s), reaches its farthest point at tick 16 (0.27 s, x=352.85 for a goal of 342), and settles around tick 45.
 
-### Esneme (yalnızca çizimde, motor değerini değiştirmez)
+### Stretch (drawing only, never changes the engine's values)
 ```
 q = min(10, |vx| * 0.9)
-çizilen w = w + q
-çizilen h = h - q * 0.7
+drawn w = w + q
+drawn h = h - q * 0.7
 ```
 
-### Sıvı
-- Görünen seviye her tick: `l = l + (limit - l) * 0.1`. `limit` = 5 saatlik pencerenin **kullanılan** yüzdesi.
-- Damlanın içine, çizilen boyutun 7 küçüğü (her yandan 3,5) bir kapsül maskesiyle çizilir.
-- `h' = çizilen h - 7`, `üst = y + h'/2 - h' * l/100`.
-- Yüzey, damla genişliği 12 eşit parçaya bölünerek 13 noktayla çizilir:
-  `Y(X) = üst + sin(t*3.2 + X*0.16) * m + vx * 0.5 * (X - x) / 22`
-  `m` = `work` durumunda 1.6, diğerlerinde 0. `t` saniye. Son terim hareket ederken çalkalanmadır.
-- Yalnızca damla Dock'tan çıkınca görünür: `x - w/2 > D + 2`.
-- `w > 70` ise (yazı varken) ve `done` durumunda Claude'da gizlenir. Görünürlük anında değişir, solma yok.
+### Liquid
+- The visible level moves every tick: `l = l + (limit - l) * 0.1`. `limit` is the **used** percentage of the 5-hour window.
+- Drawn inside a capsule mask 7 smaller than the drawn drop (3.5 on each side).
+- `h' = drawn h - 7`, `top = y + h'/2 - h' * l/100`.
+- The surface has 13 points, dividing the drop's width into 12 equal parts:
+  `Y(X) = top + sin(t*3.2 + X*0.16) * m + vx * 0.5 * (X - x) / 22`
+  `m` is 1.6 in `work` and 0 otherwise, `t` is in seconds. The last term is sloshing while moving.
+- Visible only once the drop has left the Dock: `x - w/2 > D + 2`.
+- Hidden when `w > 70` (there is text) and for Claude in `done`. It appears and disappears at once, without fading.
 
-### Cam birleşmesi
-Dock şekli ve beş damla tek katmanda, tek renkle çizilir, sonra:
-1. Gauss bulanıklığı, standart sapma **7**.
-2. Alfa eşiği `alfa' = clamp(22 * alfa - 10, 0, 1)` (kenar 0,4545 ile 0,5 arasında).
-3. İçeri doğru 1 pt kenar çizgisi.
+### Merging glass
+The Dock's shape and the five drops are drawn in one layer with one color, then:
+1. Gaussian blur with standard deviation **7**.
+2. Alpha threshold `alpha' = clamp(22 * alpha - 10, 0, 1)` (the edge lies between 0.4545 and 0.5).
+3. A 1 pt edge line toward the inside.
 
-Dock şekli: sağ kenar `D`, yükseklik 60, köşe 19. Simgeler, sıvı ve yazılar bu işlemden sonra, bulanıklaşmadan çizilir.
+Dock shape: right edge `D`, height 60, corner 19. Icons, liquid and text are drawn afterwards and are not blurred.
 
-### Yazılar
-Görünürken 0,2 s gecikme + 0,2 s `ease`. Kaybolurken **anında**. Yazı damlanın ortasındadır ve her karede `w` ile taşınır.
+### Text
+Appears with a 0.2 s delay and a 0.2 s `ease`. Disappears **at once**. It is centered in the drop and moves with `w` on every frame.
 
-## Renkler
-| Öğe | Değer |
+## Colors
+| Item | Value |
 |---|---|
-| Damla dolgusu (düz renk yedeği) | `#548085` |
-| Kenar çizgisi | `#BFDBDE`, %80 |
-| Claude sıvısı | `#F0997B` |
-| Codex sıvısı | `#85B7EB` |
-| Onay düğmesi | zemin `#FFFFFF`, simge `#191919` |
-| Ret düğmesi | zemin `#24474B`, simge beyaz |
+| Drop fill (reference only) | `#548085` |
+| Edge line (reference only) | `#BFDBDE`, 80% |
+| Claude liquid | `#F0997B` |
+| Codex liquid | `#85B7EB` |
+| Approve button | background `#FFFFFF`, symbol `#191919` |
+| Deny button | background `#24474B`, white symbol |
 
-Dolgu ve kenar referansta temsilîdir: gerçek uygulama Dock'un malzemesine uyar (`Sources/Bud/Dock/OverlayPanel.swift`). Sıvı renkleri sabittir.
+The app does not use the reference fill and edge: it matches the real Dock's material (`Sources/Bud/Dock/OverlayPanel.swift`).
 
-## Yazı ve düğmeler
-- SF Pro 12, normal 400, sayılar 500, beyaz. Komut: SF Mono 12. Öğe arası 6, komut ile düğme arası 10.
-- Claude `open`: `5 saat %19  hafta %50`. Codex `open`: `5 saat %42`.
-- `ask`: komut, sonra 28x28 yuvarlak ✓ ve ✕. Simge 15, çizgi 2.
-- `done`: 20 pt ✓, çizgi 2.
-- Veri yoksa `%0` değil `-` yaz ve sıvıyı çizme.
+## Text and buttons
+- SF Pro 12, regular 400, numbers 500, white. Commands: SF Mono 12.
+- `ask`: the command, then round 28x28 ✓ and ✕ buttons. Symbol 15, line width 2.
+- `done`: a 20 pt ✓, line width 2.
+- Without data write `-`, not `0%`, and draw no liquid.
 
-## Etkileşim
-- `idle` ya da `work` iken üzerine gelince `open`, ayrılınca önceki durum.
-- Algılama alanı: Claude damlası, soldan `D + 10`'dan başlar, sağdan 4 taşar, yükseklik 60. Boşta `D - 8` ile `D + 18` arası.
-- `ask` üzerine gelmeyle kapanmaz.
-- `done` 1700 ms sürer, sonra `idle`.
-- Hareketi Azalt açıksa: konumlar doğrudan hedefe, dalga yok.
+## Interaction
+- Hovering in `idle` or `work` gives `open`; leaving returns to the previous state.
+- Hover area: from `D + 10` to 4 past the right edge of the Claude drop, height 60. When idle, from `D - 8` to `D + 18`.
+- Hovering does not close `ask`.
+- `done` lasts 1700 ms.
+- With Reduce Motion on, positions go straight to their goals and there are no waves.
 
-## Prototipte olmayan, burada tanımlanan davranışlar
-- **✕:** Prototip `idle`'a döner. Gerçekte ret iletilir ve durum ajanın gerçek durumuna göre belirlenir.
-- **Yalnızca Codex çalışıyorsa** Claude'un yerine geçer: sol kenar `D + 30`, mavi sıvı.
-- **Codex izin isterse** onun damlası 170'e genişler, komut orada görünür.
-- **Birden çok istek** sıraya girer, eskiden yeniye, tek tek gösterilir.
-- **Biri biter, diğeri sürerse** yalnızca biten damla ✓ gösterip Dock'a döner.
-- **Komut sığmıyorsa** damla en çok 320'ye genişler. Yine sığmıyorsa ✓ yerine `Terminalde aç` göster: kullanıcı görmediği bir komutu onaylamamalıdır.
-- **Üçten çok alt görev:** üç damlacık çizilir, sayı `open` yazısına eklenir.
-
-## Uygulamada tasarımdan ayrılan yerler
-- **Küçük damlacıklar** alt görevleri değil, ilkinden sonraki çalışan oturumları gösterir.
-- **Hata:** ✓ yerine ✕ ve kırmızı kenar (`#F2555A`).
-- **İzin isteği** yer varsa 420'ye kadar genişler; komut yine sığmıyorsa ✓ / ✕ yerine `Aç` görünür.
-- **Boşta üzerine gelme:** Dock'un kenarından açılan damla, imleç hâlâ oradayken kapanmaz.
-- **Köşe yerleşimi:** Dock'un yanında yer yoksa damla ekranın sağ altından, alt kenardan 14 uzaklıkta çıkar.
-- **Codex sıvısı** çizilmez, çünkü Codex limiti henüz okunmuyor.
+## Where the app differs
+- **Droplets** show working sessions after the first one, not subagents.
+- **Errors** show ✕ instead of ✓ and a red edge (`#F2555A`).
+- **Permission requests** can grow to 420 if there is room. If the command still does not fit, an `Open` button replaces ✓ / ✕.
+- **Hovering while idle:** a drop opened from the Dock's edge stays open while the pointer is still there.
+- **Corner layout:** without room next to the Dock, the drop rises from the bottom right of the screen, 14 from the edge.
+- **Codex liquid** is not drawn, because the Codex limit is not read yet.
+- Frame `07-hover` was captured with Turkish text.

@@ -10,6 +10,7 @@ Claude Code ya da Codex çalışırken macOS Dock'undan tomurcuklanan,<br>iş bi
 İçindeki sıvı, 5 saatlik Claude limitinin ne kadarını kullandığını gösterir.
 
 Swift ile yazıldı (AppKit + SwiftUI). Dış bağımlılığı, hesabı ve telemetrisi yok.
+Arayüz İngilizce açılır; Türkçe için **Settings › Language › Türkçe**. Aşağıdaki menü adları Türkçe arayüze göredir.
 
 ## Ne gösterir?
 

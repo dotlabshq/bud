@@ -1,22 +1,22 @@
 import Accelerate
 import CoreGraphics
 
-/// Dock'un görünmez kopyası ile damlaları tek camda birleştirir:
-/// kapsüller → Gauss bulanıklığı → eşik → çevre çizgisi. Sonuç Dock'un dışında kalan kısmın yoludur.
-/// Referans uzayında, 1 birimlik ızgarada hesaplanır; çevre ara değerlemeyle bulunduğu için kenarlar pürüzsüzdür.
+/// Merges an invisible copy of the Dock and the drops into one glass:
+/// capsules → Gaussian blur → threshold → outline. The result is the path of the part outside the Dock.
+/// Computed on a 1-unit grid in reference space; edges are smooth because the outline is interpolated.
 final class LiquidShape {
     struct Outline {
-        /// Dock'un dışında görünen cam.
+        /// The glass visible outside the Dock.
         var body: CGPath
-        /// Dock dahil bütün camın çevresi; kenar çizgisi bununla çizilir, böylece Dock'la birleşen yerde çizgi çıkmaz.
+        /// Outline of all the glass including the Dock; the edge line follows it, so no line appears where it meets the Dock.
         var edge: CGPath
 
         static let empty = Outline(body: CGMutablePath(), edge: CGMutablePath())
     }
 
     private let x0: Int, y0: Int, width: Int, height: Int
-    private let source: [Float]         // yalnızca Dock
-    private var dockOnly: [Float]       // Dock'un bulanıklaşmış hali
+    private let source: [Float]         // the Dock only
+    private var dockOnly: [Float]       // the blurred Dock
     private let kernel: [Float]
 
     init(layout: DropLayout) {
@@ -48,8 +48,8 @@ final class LiquidShape {
         }
         field = blur(field)
         let c = Float(K.threshold)
-        // Dock'un kendi çevresinin içi atılır; damla yokken iki alan aynıdır ve geriye hiçbir şey kalmaz.
-        // Damlanın katkısı olan yerde sınır `dockOverlap` kadar içeri kayar (kenarda eğim ≈ 0,4 / sigma).
+        // Everything inside the Dock's own outline is dropped; without drops the two fields are equal and nothing is left.
+        // Where a drop contributes, the border moves in by `dockOverlap` (slope at the edge ≈ 0.4 / sigma).
         let overlap = Float(K.dockOverlap * 0.4 / K.blurSigma)
         var outside = field
         for i in outside.indices {
@@ -59,9 +59,9 @@ final class LiquidShape {
         return Outline(body: contour(outside, level: c, closed: true), edge: contour(field, level: c, closed: false))
     }
 
-    // MARK: - Alan
+    // MARK: - Field
 
-    /// Yuvarlatılmış dikdörtgeni kenar yumuşatmalı olarak işler.
+    /// Fills a rounded rectangle with smooth edges.
     private static func fill(_ f: inout [Float], _ x0: Int, _ y0: Int, _ width: Int, _ height: Int, _ r: CGRect, _ radius: Double) {
         let xs = max(0, Int(r.minX) - x0 - 1)..<min(width, max(0, Int(r.maxX.rounded(.up)) - x0 + 2))
         let ys = max(0, Int(r.minY) - y0 - 1)..<min(height, max(0, Int(r.maxY.rounded(.up)) - y0 + 2))
@@ -95,9 +95,9 @@ final class LiquidShape {
         return out
     }
 
-    // MARK: - Çevre (marching squares)
+    // MARK: - Outline (marching squares)
 
-    /// Kenar numarası: yatay kenar 2·i, dikey kenar 2·i+1 (i = sol / üst köşe). Parçalar hep aynı yönde bağlanır.
+    /// Edge number: horizontal edge 2·i, vertical edge 2·i+1 (i = left / top corner). Pieces always join in the same direction.
     private func contour(_ f: [Float], level c: Float, closed: Bool) -> CGPath {
         var next = [Int32](repeating: -1, count: 2 * f.count)
         var hasPrevious = [Bool](repeating: false, count: 2 * f.count)
@@ -153,7 +153,7 @@ final class LiquidShape {
             }
             if closed { path.closeSubpath() }
         }
-        for s in starts where !hasPrevious[s] { trace(s) }   // ızgaranın kenarından girenler
+        for s in starts where !hasPrevious[s] { trace(s) }   // the ones that enter at the grid's border
         starts.forEach(trace)
         return path
     }

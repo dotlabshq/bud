@@ -1,10 +1,10 @@
-// README görsellerini uygulamanın kendi motoru ve çizim koduyla üretir. Çalıştırmak için: scripts/render-media.sh
+// Renders the README images with the app's own engine and drawing code. To run: scripts/render-media.sh
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
 let size = CGSize(width: 680, height: 104)
-let top = 80.0      // referans uzayında görünen bölümün üst kenarı
+let top = 80.0      // top of the visible part, in reference space
 func rgb(_ h: Int) -> Color { Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255) }
 
 @MainActor final class Stage {
@@ -102,23 +102,23 @@ func rgb(_ h: Int) -> Color { Color(red: Double(h >> 16 & 255) / 255, green: Dou
     play(0.7, move: CGPoint(x: b.midX, y: b.midY)); play(0.3)
     d { $0.requests = [] }; play(0.4); play(0.5, move: CGPoint(x: 560, y: 175)); s.cursor = nil; play(0.9)
     let now = s.time
-    d { $0.sessions = []; $0.post(DropNotice(check: true, text: "web · 4 dk · 12 test geçti", seconds: 2.4), now: now) }; play(4.1)
+    d { $0.sessions = []; $0.post(DropNotice(check: true, text: "web · 4 min · 12 tests pass", seconds: 2.4), now: now) }; play(4.1)
     play(1.2)
     let url = URL(fileURLWithPath: out).appendingPathComponent("bud.gif")
     let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, frames.count, nil)!
     CGImageDestinationSetProperties(dest, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
     for f in frames { CGImageDestinationAddImage(dest, f, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFUnclampedDelayTime: 1 / fps]] as CFDictionary) }
     CGImageDestinationFinalize(dest)
-    print("bud.gif: \(frames.count) kare, \(String(format: "%.1f", s.time)) sn")
+    print("bud.gif: \(frames.count) frames, \(String(format: "%.1f", s.time)) s")
 }
 
 let out = CommandLine.arguments[1]
 MainActor.assumeIsolated {
     png("working") { s in s.director.sessions = ["a", "b", "c", "d"].map { s.session($0, .working) }; s.run(3) }
     png("limits") { s in s.director.sessions = [s.session("a", .working)]; s.director.hovering = true; s.run(3) }
-    png("waiting") { s in s.director.sessions = [s.session("a", .waiting, .claude, "Yanıtını bekliyor")]; s.run(3) }
+    png("waiting") { s in s.director.sessions = [s.session("a", .waiting, .claude, "Needs your answer")]; s.run(3) }
     png("permission") { s in s.director.requests = [PermissionRequest(id: UUID(), sessionId: "a", project: "web", text: "npm test", isReviewable: true)]; s.run(3) }
     png("done") { s in s.director.post(DropNotice(check: true, text: "web"), now: s.time); s.run(1.4) }
-    png("error") { s in s.director.post(DropNotice(check: true, isError: true, text: "web hata verdi · Kullanım limiti doldu", seconds: 10), now: s.time); s.run(4) }
+    png("error") { s in s.director.post(DropNotice(check: true, isError: true, text: "web failed · Usage limit reached", seconds: 10), now: s.time); s.run(4) }
     gif()
 }

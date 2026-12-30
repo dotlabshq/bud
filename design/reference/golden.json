@@ -37,7 +37,7 @@
  },
  "scenarios": [
   {
-   "name": "kopma",
+   "name": "bud",
    "from": {
     "state": "idle",
     "codex": false,
@@ -652,7 +652,7 @@
    ]
   },
   {
-   "name": "izin",
+   "name": "permission",
    "from": {
     "state": "work",
     "codex": false,
@@ -1267,7 +1267,7 @@
    ]
   },
   {
-   "name": "ustune-gelme",
+   "name": "hover",
    "from": {
     "state": "work",
     "codex": true,
@@ -1882,7 +1882,7 @@
    ]
   },
   {
-   "name": "bitti",
+   "name": "done",
    "from": {
     "state": "work",
     "codex": true,
@@ -2497,7 +2497,7 @@
    ]
   },
   {
-   "name": "geri-karisma",
+   "name": "merge",
    "from": {
     "state": "done",
     "codex": false,
@@ -3112,7 +3112,7 @@
    ]
   },
   {
-   "name": "alt-gorev",
+   "name": "droplets",
    "from": {
     "state": "work",
     "codex": false,
@@ -3727,7 +3727,7 @@
    ]
   },
   {
-   "name": "fizyon",
+   "name": "split",
    "from": {
     "state": "work",
     "codex": false,

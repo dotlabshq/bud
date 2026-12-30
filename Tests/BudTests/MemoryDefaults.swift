@@ -1,6 +1,6 @@
 import Foundation
 
-/// Testlerde diske hiç yazmayan ayar deposu.
+/// A settings store for tests that never writes to disk.
 final class MemoryDefaults: UserDefaults, @unchecked Sendable {
     private var values: [String: Any] = [:]
     override func object(forKey key: String) -> Any? { values[key] }
